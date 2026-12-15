@@ -337,6 +337,18 @@ function relaunchAfterUpdate() {
   } catch {}
 }
 
+// La 0.2.7 a pu s'installer dans un second dossier (Programs\myrix-launcher).
+// Une fois Myrix lancé depuis son vrai dossier, on retire cette copie en trop.
+function removeStaleInstall() {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  const programs = path.join(process.env.LOCALAPPDATA || '', 'Programs');
+  const stale = path.join(programs, 'myrix-launcher');
+  if (path.dirname(process.execPath).toLowerCase() === stale.toLowerCase()) return;
+  setTimeout(() => {
+    fs.promises.rm(stale, { recursive: true, force: true }).catch(() => {});
+  }, 20000);
+}
+
 function setupUpdates() {
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
@@ -613,6 +625,7 @@ app.whenReady().then(async () => {
   tracker.start(data.settings.pollSeconds);
   registerShortcuts();
   setupUpdates();
+  removeStaleInstall();
   applySettings({ pollSeconds: data.settings.pollSeconds, screenshotKey: data.settings.screenshotKey, recordKey: data.settings.recordKey });
 });
 
