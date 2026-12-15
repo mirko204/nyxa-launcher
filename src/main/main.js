@@ -70,6 +70,8 @@ function createWindow() {
     if (!quitting && data.settings.closeToTray) {
       e.preventDefault();
       win.hide();
+      // La croix cache seulement Myrix : c'est le bon moment pour installer une mise à jour prête
+      if (update.state === 'ready' && !tracker?.runningIds().length) installUpdateNow();
     }
   });
   // Les liens externes s'ouvrent dans le navigateur, pas dans le launcher
@@ -311,6 +313,14 @@ function checkUpdates() {
   setUpdate({ state: 'checking' });
   autoUpdater.checkForUpdates().catch(() => setUpdate({ state: 'error' }));
 }
+// Installation silencieuse (sans fenêtre d'installation), puis Myrix se relance
+function installUpdateNow() {
+  quitting = true;
+  tracker?.stop();
+  store.flush();
+  autoUpdater.quitAndInstall(true, true);
+}
+
 function setupUpdates() {
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
@@ -533,10 +543,7 @@ function ipc() {
   h('sys:stats', systemStats);
   h('update:get', () => update);
   h('update:check', () => checkUpdates());
-  h('update:install', () => {
-    quitting = true;
-    autoUpdater.quitAndInstall();
-  });
+  h('update:install', () => installUpdateNow());
 
   h('win:minimize', () => win.minimize());
   h('win:maximize', () => (win.isMaximized() ? win.unmaximize() : win.maximize()));
