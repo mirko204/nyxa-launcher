@@ -175,6 +175,7 @@ function publicGame(g) {
   const o = data.overrides[g.id] || {};
   const a = { ...g.art };
   for (const k of ['hero', 'logo']) if (o[k]) a[k] = o[k];
+  if (o.hero) a.heroHasLogo = false;
   delete a.coverFallbacks;
   delete a.fallback;
   delete a.cover;
@@ -233,14 +234,14 @@ async function scanGames() {
 // Images officielles de chaque jeu, vérifiées une à une et gardées sur le disque.
 // Ordre : fichiers de Steam sur le PC, catalogue Epic, boutique Steam, jaquettes éditeur (Twitch).
 const isWeb = (u) => typeof u === 'string' && /^https:\/\//.test(u);
-const ART_VERSION = 4;
+const ART_VERSION = 6;
 let detectedArt = {};
 
 function applyResolvedArt() {
   data.artResolved ||= {};
   for (const g of games) {
     const r = data.artResolved[g.id];
-    g.art = r && r.v === ART_VERSION ? { hero: r.hero, logo: r.logo } : {};
+    g.art = r && r.v === ART_VERSION ? { hero: r.hero, logo: r.logo, heroHasLogo: r.heroHasLogo } : {};
   }
 }
 
@@ -291,6 +292,7 @@ async function resolveAllArt() {
     const launcherWeb = g.platform === 'steam' ? [] : [det.hero].filter(isWeb); // ex. catalogue Epic 2560x1440
     const heroList = [...launcherWeb, ...(off.hero || []), ...s.hero, ...local, ...[det.hero].filter(isWeb), ...s.wide];
     const hero = await pick(heroList, 1280);
+    const heroHasLogo = !!hero && ((hero === det.hero && !!det.heroHasLogo) || (!!off.heroHasLogo && (off.hero || []).includes(hero)));
     const otherEdition = g.platform !== 'steam' && g.artExact === false;
     let logo = await pick([...(off.logo || []), det.logo, ...(otherEdition ? [] : s.logo)]);
     if (!logo) logo = await pick([await art.wikiLogo(g.name, data.artCache)]);
@@ -298,9 +300,9 @@ async function resolveAllArt() {
     if (!logo && short !== g.name) logo = await pick([await art.wikiLogo(short, data.artCache)]);
     const prev = data.artResolved[g.id];
     // En cas de coupure réseau, on garde ce qu'on avait trouvé avant
-    data.artResolved[g.id] = hero || logo || !prev ? { v: ART_VERSION, t: Date.now(), hero, logo } : { ...prev, t: Date.now() };
+    data.artResolved[g.id] = hero || logo || !prev ? { v: ART_VERSION, t: Date.now(), hero, logo, heroHasLogo } : { ...prev, t: Date.now() };
     const r = data.artResolved[g.id];
-    g.art = { hero: r.hero, logo: r.logo };
+    g.art = { hero: r.hero, logo: r.logo, heroHasLogo: r.heroHasLogo };
   };
 
   // 4 jeux à la fois, et l'interface est prévenue au fur et à mesure

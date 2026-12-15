@@ -263,9 +263,12 @@ function renderPage() {
 function heroHTML(g) {
   const running = S.running.includes(g.id);
   const size = fmtSize(g.sizeBytes);
-  const logo = g.art.logo
-    ? `<img class="hero-logo" src="${esc(g.art.logo)}" data-logo="${esc(g.name)}" alt="${esc(g.name)}">`
-    : `<h1 class="hero-title ${g.name.length > 14 ? 'long' : ''}">${esc(g.name)}</h1>`;
+  // Visuel qui contient déjà le logo du jeu : on ne le répète pas par-dessus
+  const logo = g.art.heroHasLogo
+    ? ''
+    : g.art.logo
+      ? `<img class="hero-logo" src="${esc(g.art.logo)}" data-logo="${esc(g.name)}" alt="${esc(g.name)}">`
+      : `<h1 class="hero-title ${g.name.length > 14 ? 'long' : ''}">${esc(g.name)}</h1>`;
   return `<div class="hero-dot"></div>
       ${logo}
       <div class="hero-meta">
@@ -287,7 +290,7 @@ function gameTab(x, selectedId) {
   return `<button class="tab ${x.id === selectedId ? 'selected' : ''}" data-select="${esc(x.id)}" title="${esc(x.name)}">
       ${artBg(x)}
       <span class="tab-shade"></span>
-      ${artLogo(x, 'tab-logo')}
+      ${x.art.heroHasLogo ? '' : artLogo(x, 'tab-logo')}
       ${S.running.includes(x.id) ? `<span class="live">${t('home.live')}</span>` : ''}
       ${x.favorite ? `<span class="fav">${icon('star', 14)}</span>` : ''}
     </button>`;
@@ -419,7 +422,7 @@ function renderLibrary() {
         ? `<div class="lib-grid">${list
             .map(
               (g) => `<div class="lib-item">
-          <button class="tile" data-lib-open="${esc(g.id)}" title="${esc(g.name)}">${artBg(g)}<span class="tab-shade"></span>${artLogo(g, 'tile-logo')}
+          <button class="tile" data-lib-open="${esc(g.id)}" title="${esc(g.name)}">${artBg(g)}<span class="tab-shade"></span>${g.art.heroHasLogo ? '' : artLogo(g, 'tile-logo')}
             ${S.running.includes(g.id) ? `<span class="live">${t('home.live')}</span>` : ''}
             <span class="hover-play"><span>${icon('play', 20)}</span></span></button>
           <div class="meta"><div class="n">${esc(g.name)}</div>

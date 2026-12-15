@@ -240,6 +240,8 @@ function readEpicCatalog() {
         cover: imgs.DieselGameBoxTall || imgs.OfferImageTall,
         // Visuel horizontal 16:9 en priorité (2560x1440 sur le catalogue Epic)
         hero: imgs.DieselStoreFrontWide || imgs.OfferImageWide || imgs.DieselGameBox,
+        // Le grand visuel de la boutique Epic contient déjà le logo du jeu
+        heroHasLogo: !!(imgs.DieselStoreFrontWide || imgs.OfferImageWide),
         logo: imgs.DieselGameBoxLogo || imgs.ProductLogo,
         description: it.description,
       };
@@ -329,7 +331,7 @@ async function detectEpic() {
       importedMinutes: 0,
       lastPlayed: 0,
       launch: { type: 'url', url: `com.epicgames.launcher://apps/${launchId}?action=launch`, silentParam: '&silent=true' },
-      art: Object.fromEntries(['cover', 'hero', 'logo'].filter((k) => cat[k]).map((k) => [k, cat[k]])),
+      art: Object.fromEntries(['cover', 'hero', 'logo', 'heroHasLogo'].filter((k) => cat[k]).map((k) => [k, cat[k]])),
     });
   };
 

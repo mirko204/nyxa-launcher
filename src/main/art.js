@@ -121,8 +121,9 @@ async function wikiLogo(name, cache) {
   return (cache[ck] = logo);
 }
 
-// Jeux Riot (absents de Steam) : visuels officiels publiés par Riot Games sur leurs sites
-const RIOT_ART = {
+// Visuels officiels choisis à la main pour des jeux sans bonne image automatique.
+// heroHasLogo : le visuel contient déjà le logo du jeu (on ne le rajoute pas par-dessus).
+const OFFICIAL_ART = {
   valorant: {
     hero: ['https://cmsassets.rgpub.io/sanity/images/dsfx7636/news_live/d8fcad9aadf1d5eec09cbdf47bced1948ba4ec95-3072x1728.png'],
     logo: ['https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fc/Valorant_logo_-_pink_color_version.svg/960px-Valorant_logo_-_pink_color_version.svg.png'],
@@ -131,7 +132,12 @@ const RIOT_ART = {
     hero: ['https://cmsassets.rgpub.io/sanity/images/dsfx7636/news_live/751f022d38016d2b0775e1114e775e86f66ad998-1920x1080.jpg'],
     logo: ['https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/League_of_Legends_2019_vector.svg/960px-League_of_Legends_2019_vector.svg.png'],
   },
+  'rocket league': {
+    // Visuel principal de la page Steam du jeu (1920x1080, avec le logo)
+    hero: ['https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/252950/a74d82e5f820e6656e27b907ec252aa3ddb9bbb4/ss_a74d82e5f820e6656e27b907ec252aa3ddb9bbb4.jpg?t=1797267586'],
+    heroHasLogo: true,
+  },
 };
-const officialArt = (name) => RIOT_ART[simplify(name)] || {};
+const officialArt = (name) => OFFICIAL_ART[simplify(name)] || {};
 
 module.exports = { officialArt, simplify, baseName, findSteamApp, getDescription, steamArtBatch, twitchCovers, wikiLogo };
