@@ -318,7 +318,23 @@ function installUpdateNow() {
   quitting = true;
   tracker?.stop();
   store.flush();
+  relaunchAfterUpdate();
   autoUpdater.quitAndInstall(true, true);
+}
+
+// L'installateur relance normalement Myrix, mais pas toujours : on garde un petit
+// relais caché qui attend la fin de l'installation et rouvre Myrix s'il ne tourne pas.
+function relaunchAfterUpdate() {
+  if (process.platform !== 'win32') return;
+  const exe = process.execPath.replace(/'/g, "''");
+  const script =
+    "Start-Sleep 5; $t = 0; while ((Get-Process 'Myrix-Setup*' -EA 0) -and $t -lt 600) { Start-Sleep 1; $t++ }; " +
+    `Start-Sleep 4; if (-not (Get-Process Myrix -EA 0)) { Start-Process '${exe}' }`;
+  try {
+    spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', script], {
+      detached: true, stdio: 'ignore', windowsHide: true,
+    }).unref();
+  } catch {}
 }
 
 function setupUpdates() {
