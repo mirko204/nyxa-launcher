@@ -1,5 +1,5 @@
-// Trouve des images et une description pour les jeux qui ne viennent pas de Steam,
-// en cherchant le même jeu dans la boutique Steam.
+// Images officielles des jeux : boutique Steam, catalogue Epic (lu sur le PC),
+// jaquettes des éditeurs (Twitch) et logos Wikipédia. Aucune image refaite ou générée.
 const { net } = require('electron');
 
 const simplify = (s) =>
@@ -27,16 +27,19 @@ const baseName = (s) => {
 
 async function findSteamApp(name, cache) {
   const key = simplify(name);
-  if (key in cache) return cache[key];
+  const ck = `steamapp:${key}`;
+  if (ck in cache) return cache[ck];
   try {
-    const r = await getJson(`https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(baseName(name))}&l=french&cc=FR`);
+    const r = await getJson(`https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(baseName(name))}&l=english&cc=US`);
     const items = r.items || [];
-    const hit = items.find((i) => simplify(i.name) === key) || items.find((i) => baseName(i.name) === baseName(name));
-    cache[key] = hit ? hit.id : null;
+    const exact = items.find((i) => simplify(i.name) === key);
+    const near = items.find((i) => baseName(i.name) === baseName(name));
+    // exact = false : autre édition du même jeu (ex. Legacy / Enhanced)
+    cache[ck] = exact ? { id: exact.id, exact: true } : near ? { id: near.id, exact: false } : null;
   } catch {
     return null; // pas de cache en cas d'erreur réseau : on réessaiera plus tard
   }
-  return cache[key];
+  return cache[ck];
 }
 
 async function getDescription(appid, lang, cache) {
@@ -51,34 +54,51 @@ async function getDescription(appid, lang, cache) {
   return cache[k] || null;
 }
 
-function steamArt(appid) {
-  const cdn = `https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}`;
-  return {
-    coverFallbacks: [`${cdn}/library_600x900.jpg`, `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900_2x.jpg`],
-    cover: `${cdn}/library_600x900_2x.jpg`,
-    hero: `${cdn}/library_hero.jpg`,
-    logo: `${cdn}/logo.png`,
-    fallback: `${cdn}/header.jpg`,
-  };
+const STEAM_CDN = 'https://shared.akamai.steamstatic.com/store_item_assets/';
+
+// Images officielles Steam d'un jeu. Les jeux récents rangent leurs images dans des
+// dossiers à code : la boutique (IStoreBrowseService, sans clé) donne les vrais chemins.
+// Renvoie, pour chaque emplacement, une liste de liens du meilleur au moins bon.
+async function steamArtBatch(appids, cache) {
+  const out = {};
+  const todo = appids.filter((id) => !cache[`assets:${id}`]);
+  for (let i = 0; i < todo.length; i += 40) {
+    const ids = todo.slice(i, i + 40);
+    try {
+      const input = { ids: ids.map((appid) => ({ appid: Number(appid) })), context: { language: 'french', country_code: 'FR' }, data_request: { include_assets: true } };
+      const r = await getJson(`https://api.steampowered.com/IStoreBrowseService/GetItems/v1?input_json=${encodeURIComponent(JSON.stringify(input))}`);
+      for (const it of r?.response?.store_items || []) {
+        const a = it.assets;
+        if (!a?.asset_url_format) continue;
+        const f = (name) => (name ? STEAM_CDN + a.asset_url_format.replace('${FILENAME}', name) : null);
+        cache[`assets:${it.id}`] = {
+          cover: [f(a.library_capsule_2x), f(a.library_capsule)].filter(Boolean),
+          hero: [f(a.library_hero_2x), f(a.library_hero)].filter(Boolean),
+          wide: [f(a.header_2x), f(a.header), f(a.main_capsule_2x)].filter(Boolean),
+          t: Date.now(),
+        };
+      }
+    } catch {}
+  }
+  for (const id of appids) {
+    const base = `${STEAM_CDN}steam/apps/${id}`;
+    const old = `https://cdn.cloudflare.steamstatic.com/steam/apps/${id}`;
+    const a = cache[`assets:${id}`] || { cover: [], hero: [], wide: [] };
+    out[id] = {
+      cover: [...a.cover, `${base}/library_600x900_2x.jpg`, `${old}/library_600x900_2x.jpg`, `${old}/library_600x900.jpg`],
+      hero: [...a.hero, `${base}/library_hero_2x.jpg`, `${old}/library_hero.jpg`],
+      logo: [`${base}/logo_2x.png`, `${base}/logo.png`, `${old}/logo.png`],
+      wide: [...a.wide, `${old}/header.jpg`],
+    };
+  }
+  return out;
 }
 
-// Jaquettes Twitch (sans clé) : https://static-cdn.jtvnw.net/ttv-boxart/<Nom>-600x800.jpg
-// Un nom inconnu redirige vers une image "404_boxart", qu'on écarte.
-async function twitchBoxart(name, cache) {
-  const ck = `ttv:${simplify(name)}`;
-  if (ck in cache) return cache[ck];
+// Jaquettes officielles des éditeurs, telles que Twitch les affiche (sans clé)
+function twitchCovers(name) {
   const clean = String(name).replace(/[®™©]/g, '').trim();
   const short = clean.replace(/\s+(Legacy|Enhanced|Remastered|Definitive Edition|Deluxe Edition)$/i, '');
-  for (const n of [...new Set([clean, short, clean.toUpperCase()])]) {
-    try {
-      const url = `https://static-cdn.jtvnw.net/ttv-boxart/${encodeURIComponent(n)}-600x800.jpg`;
-      const res = await net.fetch(url, { method: 'HEAD', redirect: 'follow' });
-      if (res.ok && !res.url.includes('404_boxart')) return (cache[ck] = url);
-    } catch {
-      return null;
-    }
-  }
-  return (cache[ck] = null);
+  return [...new Set([clean, short, clean.toUpperCase()])].map((n) => `https://static-cdn.jtvnw.net/ttv-boxart/${encodeURIComponent(n)}-900x1200.jpg`);
 }
 
 // Logo du jeu depuis Wikipédia (seulement si l'image est bien un logo)
@@ -97,34 +117,4 @@ async function wikiLogo(name, cache) {
   return (cache[ck] = logo);
 }
 
-module.exports = { findSteamApp, getDescription, steamArt, twitchBoxart, wikiLogo };
-
-// SteamGridDB (gratuit, clé facultative) : jaquettes, fonds et logos pour tous les jeux,
-// y compris ceux qui ne sont pas sur Steam (VALORANT, Fortnite…)
-async function steamGridDbArt(name, key, cache) {
-  const ck = `sgdb:${simplify(name)}`;
-  if (cache[ck]) return cache[ck];
-  const get = async (p) => {
-    const res = await net.fetch(`https://www.steamgriddb.com/api/v2/${p}`, { headers: { Authorization: `Bearer ${key}` } });
-    if (!res.ok) throw new Error(String(res.status));
-    return (await res.json()).data;
-  };
-  try {
-    const found = await get(`search/autocomplete/${encodeURIComponent(name)}`);
-    const game = found?.find((g) => simplify(g.name) === simplify(name)) || found?.[0];
-    if (!game) return null;
-    const [grids, heroes, logos] = await Promise.all([
-      get(`grids/game/${game.id}?dimensions=600x900,342x482,660x930`).catch(() => []),
-      get(`heroes/game/${game.id}`).catch(() => []),
-      get(`logos/game/${game.id}`).catch(() => []),
-    ]);
-    const art = { cover: grids[0]?.url, hero: heroes[0]?.url, logo: logos[0]?.url };
-    if (!art.cover && !art.hero) return null;
-    cache[ck] = art;
-    return art;
-  } catch {
-    return null;
-  }
-}
-
-module.exports.steamGridDbArt = steamGridDbArt;
+module.exports = { simplify, baseName, findSteamApp, getDescription, steamArtBatch, twitchCovers, wikiLogo };

@@ -109,12 +109,14 @@ function genCover(g) {
 }
 function coverImg(g) {
   if (!g.art.cover) return genCover(g);
-  const fb = [...(g.art.coverFallbacks || []), g.art.fallback].filter(Boolean).join('|');
-  return `<img src="${esc(g.art.cover)}" data-fb="${esc(fb)}" data-gen="${esc(g.id)}" loading="lazy" alt="">`;
+  return `<img src="${esc(g.art.cover)}" data-gen="${esc(g.id)}" decoding="async" draggable="false" alt="">`;
 }
 function gameIcon(g) {
   return `<div class="game-ico">${coverImg(g)}</div>`;
 }
+
+// Les images apparaissent en fondu une fois chargées
+document.addEventListener('load', (e) => e.target.tagName === 'IMG' && e.target.classList.add('ok'), true);
 
 // Image cassée : on essaie l'image de secours, puis une jaquette générée
 document.addEventListener(
@@ -265,10 +267,45 @@ function renderPage() {
 
 /* ---------------- Accueil ---------------- */
 
+function heroHTML(g) {
+  const running = S.running.includes(g.id);
+  const size = fmtSize(g.sizeBytes);
+  const logo = g.art.logo
+    ? `<img class="hero-logo" src="${esc(g.art.logo)}" data-logo="${esc(g.name)}" alt="${esc(g.name)}">`
+    : `<h1 class="hero-title ${g.name.length > 14 ? 'long' : ''}">${esc(g.name)}</h1>`;
+  return `<div class="hero-dot"></div>
+      ${logo}
+      <div class="hero-meta">
+        <span>${icon('clock', 14)} ${g.playMs ? fmtDur(g.playMs) : t('meta.notPlayed')}</span>
+        <i class="sep"></i>
+        <span>${icon('calendar', 14)} ${fmtWhen(g.lastPlayed)}</span>
+        ${size ? `<i class="sep"></i><span>${icon('drive', 14)} ${size}</span>` : ''}
+        <i class="sep"></i><span class="plat">${esc(platName(g.platform))}</span>
+      </div>
+      <p class="hero-desc">${esc(S.desc[g.id] ?? '')}</p>
+      <div class="hero-actions">
+        <button class="btn btn-primary ${running ? 'running' : ''}" data-act="play" data-id="${esc(g.id)}">${icon('play', 15)} ${running ? t('home.playing') : t('home.play')}</button>
+        <button class="btn btn-glass ${g.favorite ? 'on' : ''}" data-act="fav" data-id="${esc(g.id)}">${icon('star', 15)} ${g.favorite ? t('home.unfav') : t('home.fav')}</button>
+        <button class="btn btn-glass btn-circle" data-act="game-menu" data-id="${esc(g.id)}">${icon('more', 18)}</button>
+      </div>`;
+}
+
+function coverButton(x, selectedId) {
+  return `<button class="cover tilt ${x.id === selectedId ? 'selected' : ''}" data-select="${esc(x.id)}" title="${esc(x.name)}">
+      ${coverImg(x)}
+      <span class="shine"></span>
+      ${S.running.includes(x.id) ? `<span class="live">${t('home.live')}</span>` : ''}
+      ${x.favorite ? `<span class="fav">${icon('star', 14)}</span>` : ''}
+    </button>`;
+}
+
+const homeKey = (list) => S.settings.language + list.map((x) => `${x.id}|${x.art.cover || ''}|${x.favorite ? 1 : 0}|${S.running.includes(x.id) ? 1 : 0}`).join(',');
+
 function renderHome() {
   const el = $('#page-home');
   const list = visibleGames();
   if (!list.length) {
+    S.homeKey = null;
     el.innerHTML = `<div class="empty-home"><div>
       <h2>${t('home.emptyTitle')}</h2>
       <p>${t('home.emptyText')}</p>
@@ -280,49 +317,56 @@ function renderHome() {
   }
   const g = selected();
   S.selectedId = g.id;
-  const running = S.running.includes(g.id);
-  const size = fmtSize(g.sizeBytes);
-  const logo = g.art.logo
-    ? `<img class="hero-logo" src="${esc(g.art.logo)}" data-logo="${esc(g.name)}" alt="${esc(g.name)}">`
-    : `<h1 class="hero-title">${esc(g.name)}</h1>`;
-  const desc = S.desc[g.id] ?? '';
-
+  const key = homeKey(list);
+  // Même liste de jeux : on ne reconstruit pas la rangée, on change seulement le jeu affiché
+  if (S.homeKey === key && $('#home-row')) return updateHome(false, true);
+  const scroll = $('#home-row')?.scrollLeft || 0;
+  S.homeKey = key;
   el.innerHTML = `
-    <div class="hero" key="${esc(g.id)}">
-      <div class="hero-dot"></div>
-      ${logo}
-      <div class="hero-meta">
-        <span>${icon('clock', 14)} ${g.playMs ? fmtDur(g.playMs) : t('meta.notPlayed')}</span>
-        <i class="sep"></i>
-        <span>${icon('calendar', 14)} ${fmtWhen(g.lastPlayed)}</span>
-        ${size ? `<i class="sep"></i><span>${icon('drive', 14)} ${size}</span>` : ''}
-        <i class="sep"></i><span class="plat">${esc(platName(g.platform))}</span>
-      </div>
-      <p class="hero-desc">${esc(desc)}</p>
-      <div class="hero-actions">
-        <button class="btn btn-primary ${running ? 'running' : ''}" data-act="play" data-id="${esc(g.id)}">${icon('play', 15)} ${running ? t('home.playing') : t('home.play')}</button>
-        <button class="btn btn-glass ${g.favorite ? 'on' : ''}" data-act="fav" data-id="${esc(g.id)}">${icon('star', 15)} ${g.favorite ? t('home.unfav') : t('home.fav')}</button>
-        <button class="btn btn-glass btn-circle" data-act="game-menu" data-id="${esc(g.id)}">${icon('more', 18)}</button>
-      </div>
-    </div>
+    <div class="hero" key="${esc(g.id)}">${heroHTML(g)}</div>
     <div class="row-wrap">
       <div class="row-label">${t('home.myGames')} · ${list.length}</div>
-      <div class="row" id="home-row">
-        ${list
-          .map(
-            (x) => `<button class="cover ${x.id === g.id ? 'selected' : ''}" data-select="${esc(x.id)}" title="${esc(x.name)}">
-              ${coverImg(x)}
-              ${S.running.includes(x.id) ? `<span class="live">${t('home.live')}</span>` : ''}
-              ${x.favorite ? `<span class="fav">${icon('star', 14)}</span>` : ''}
-            </button>`
-          )
-          .join('')}
-      </div>
+      <div class="row" id="home-row">${list.map((x) => coverButton(x, g.id)).join('')}</div>
     </div>
     <button class="row-arrow" data-act="row-next">${icon('chevronRight', 18)}</button>`;
+  const row = $('#home-row');
+  row.style.scrollBehavior = 'auto';
+  row.scrollLeft = scroll;
+  row.style.scrollBehavior = '';
+  centerSelected(false);
+  updateBackground();
+  loadDescription(g);
+}
 
-  const sel = $('#home-row .selected');
-  sel?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+// Fait glisser la rangée pour garder le jeu choisi bien visible
+function centerSelected(smooth = true) {
+  const row = $('#home-row');
+  const sel = row?.querySelector('.cover.selected');
+  if (!sel) return;
+  const left = sel.offsetLeft - row.offsetLeft;
+  const view = row.scrollLeft;
+  const margin = sel.offsetWidth * 1.5;
+  if (left - margin < view || left + sel.offsetWidth + margin > view + row.clientWidth) {
+    row.scrollTo({ left: left - row.clientWidth / 2 + sel.offsetWidth / 2, behavior: smooth ? 'smooth' : 'auto' });
+  }
+}
+
+function updateHome(animate = true, force = false) {
+  const g = selected();
+  if (!g) return;
+  S.selectedId = g.id;
+  for (const c of document.querySelectorAll('#home-row .cover')) c.classList.toggle('selected', c.dataset.select === g.id);
+  const hero = $('#page-home .hero');
+  if (hero && (force || hero.getAttribute('key') !== g.id)) {
+    hero.setAttribute('key', g.id);
+    if (animate) {
+      hero.classList.remove('swap');
+      void hero.offsetWidth;
+      hero.classList.add('swap');
+    }
+    hero.innerHTML = heroHTML(g);
+  }
+  centerSelected(animate);
   updateBackground();
   loadDescription(g);
 }
@@ -343,7 +387,8 @@ function loadDescription(g) {
 
 function selectGame(id) {
   S.selectedId = id;
-  if (S.page === 'home') renderHome();
+  if (S.page === 'home' && $('#home-row')) updateHome(true);
+  else if (S.page === 'home') renderHome();
   else updateBackground();
 }
 
@@ -380,7 +425,7 @@ function renderLibrary() {
         ? `<div class="lib-grid">${list
             .map(
               (g) => `<div class="lib-item">
-          <button class="cover" data-lib-open="${esc(g.id)}" title="${esc(g.name)}">${coverImg(g)}
+          <button class="cover tilt" data-lib-open="${esc(g.id)}" title="${esc(g.name)}">${coverImg(g)}<span class="shine"></span>
             ${S.running.includes(g.id) ? `<span class="live">${t('home.live')}</span>` : ''}
             <span class="hover-play"><span>${icon('play', 20)}</span></span></button>
           <div class="meta"><div class="n">${esc(g.name)}</div>
@@ -751,12 +796,6 @@ function systemHtml() {
     ${settingRow(t('sys.silent'), t('sys.silent.d'), toggle('silentLaunch'))}
     ${settingRow(t('sys.minimize'), t('sys.minimize.d'), toggle('minimizeOnLaunch'))}
     ${settingRow(t('sys.poll'), t('sys.poll.d'), seg('pollSeconds', [[5, '5 s'], [15, '15 s'], [30, '30 s']]))}
-    ${settingRow(
-      t('sys.sgdb'),
-      t('sys.sgdb.d'),
-      `<input class="text-input" id="sgdb-key" type="password" placeholder="${esc(t('sys.sgdb.ph'))}" value="${esc(S.settings.steamGridDbKey || '')}">
-       <button class="btn btn-glass btn-sm" data-act="sgdb-link">${icon('external', 14)} ${t('sys.sgdb.get')}</button>`
-    )}
     ${settingRow(t('sys.rescan'), t('sys.rescan.d', { n: S.games.length }), `<button class="btn btn-glass btn-sm" data-act="rescan">${icon('refresh', 14)} ${t('lib.rescan')}</button><button class="btn btn-glass btn-sm" data-act="add-game">${icon('plus', 14)} ${t('lib.add')}</button>`)}
     ${hidden ? settingRow(t('sys.hidden'), t('sys.hidden.d', { n: hidden }), `<button class="btn btn-glass btn-sm" data-act="show-hidden">${t('sys.unhide')}</button>`) : ''}
     <div class="group-title">${t('sys.startup')}</div>
@@ -1134,8 +1173,6 @@ document.addEventListener('click', async (e) => {
       return api['update:check']();
     case 'update-install':
       return api['update:install']();
-    case 'sgdb-link':
-      return api['app:openExternal']('https://www.steamgriddb.com/profile/preferences/api');
     case 'cap-folder':
       return api['captures:openFolder']();
     case 'screenshot':
@@ -1190,10 +1227,6 @@ document.addEventListener('change', async (e) => {
   const el = e.target;
   if (el.dataset.slider) setSetting({ [el.dataset.slider]: Number(el.value) });
   if (el.id === 'accent-custom') setSetting({ accent: el.value });
-  if (el.id === 'sgdb-key') {
-    await setSetting({ steamGridDbKey: el.value.trim() });
-    toast(t('sys.sgdb'), t('sys.sgdb.saved'));
-  }
   if (el.id === 'profile-name') {
     S.profile = await api['profile:set']({ name: el.value.trim() || 'Joueur' });
     renderChrome();
@@ -1297,3 +1330,26 @@ async function init() {
 }
 
 init();
+
+/* ---------------- Jaquettes : relief au survol ---------------- */
+
+// La jaquette s'incline légèrement vers la souris, avec un reflet de lumière
+document.addEventListener('pointermove', (e) => {
+  const c = e.target.closest?.('.tilt');
+  if (!c || document.body.classList.contains('reduce-motion')) return;
+  const r = c.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width;
+  const y = (e.clientY - r.top) / r.height;
+  c.style.setProperty('--rx', `${(0.5 - y) * 10}deg`);
+  c.style.setProperty('--ry', `${(x - 0.5) * 12}deg`);
+  c.style.setProperty('--mx', `${x * 100}%`);
+  c.style.setProperty('--my', `${y * 100}%`);
+});
+document.addEventListener(
+  'pointerleave',
+  (e) => {
+    const c = e.target;
+    if (c.classList?.contains('tilt')) for (const p of ['--rx', '--ry', '--mx', '--my']) c.style.removeProperty(p);
+  },
+  true
+);

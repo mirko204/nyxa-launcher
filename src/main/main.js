@@ -10,6 +10,8 @@ const { detectAll } = require('./detect');
 const { Tracker } = require('./tracker');
 const captures = require('./captures');
 const art = require('./art');
+const imgcache = require('./imgcache');
+imgcache.registerScheme();
 const { autoUpdater } = require('electron-updater');
 
 const APP_NAME = 'Myrix';
@@ -174,8 +176,9 @@ function publicGame(g) {
   const a = { ...g.art };
   for (const k of ['cover', 'hero', 'logo']) if (o[k]) a[k] = o[k];
   if (o.hero) a.heroPoster = false;
-  if (o.cover) a.coverFallbacks = [];
-  for (const k of ['cover', 'hero', 'logo', 'fallback']) if (a[k]) a[k] = fileUrl(a[k]);
+  delete a.coverFallbacks;
+  delete a.fallback;
+  for (const k of ['cover', 'hero', 'logo']) if (a[k]) a[k] = isWeb(a[k]) ? imgcache.local(a[k]) : fileUrl(a[k]);
   const ownMs = data.sessions.filter((s) => s.gameId === g.id).reduce((t, s) => t + (s.end - s.start), 0);
   const lastOwn = data.sessions.filter((s) => s.gameId === g.id).reduce((t, s) => Math.max(t, s.end), 0);
   return {
@@ -200,49 +203,99 @@ async function scanGames() {
   games = await detectAll(data.customGames);
   // Mode démo pour tester l'interface sans Windows : MYRIX_DEMO=chemin/vers/demo.js
   if (process.env.MYRIX_DEMO) games = require(process.env.MYRIX_DEMO)(data);
+  detectedArt = Object.fromEntries(games.map((g) => [g.id, g.art || {}]));
+  applyResolvedArt();
   enrichArt(); // en arrière-plan
   return gameList();
 }
 
-// Images pour Epic, Riot, etc. : on essaie de retrouver le jeu sur Steam
-async function enrichArt() {
-  let changed = false;
-  const key = data.settings.steamGridDbKey;
+// Images officielles de chaque jeu, vérifiées une à une et gardées sur le disque.
+// Ordre : fichiers de Steam sur le PC, catalogue Epic, boutique Steam, jaquettes éditeur (Twitch).
+const isWeb = (u) => typeof u === 'string' && /^https:\/\//.test(u);
+const ART_VERSION = 3;
+let detectedArt = {};
+
+function applyResolvedArt() {
+  data.artResolved ||= {};
   for (const g of games) {
-    if (g.platform === 'steam') continue;
-    if (!g.art.cover) {
-      const id = await art.findSteamApp(g.name, data.artCache);
-      if (id) {
-        g.artAppId = id;
-        g.art = art.steamArt(id);
-        changed = true;
-        continue;
-      }
-      const a = key ? await art.steamGridDbArt(g.name, key, data.artCache) : null;
-      if (a) {
-        g.art = a;
-        changed = true;
-        continue;
-      }
-      const cover = await art.twitchBoxart(g.name, data.artCache);
-      if (cover) {
-        // Jaquette verticale : elle sert aussi d'affiche sur le fond de l'accueil
-        g.art = { ...g.art, cover, hero: g.art.hero || cover, heroPoster: !g.art.hero };
-        changed = true;
-      }
-    }
-    if (!g.art.logo && g.art.cover) {
-      const logo = await art.wikiLogo(g.name, data.artCache);
-      if (logo) {
-        g.art.logo = logo;
-        changed = true;
+    const r = data.artResolved[g.id];
+    if (r && r.v === ART_VERSION) g.art = { cover: r.cover, hero: r.hero, logo: r.logo, heroPoster: r.heroPoster };
+  }
+}
+
+let enriching = null;
+function enrichArt() {
+  if (!enriching) enriching = resolveAllArt().finally(() => (enriching = null));
+  return enriching;
+}
+
+async function resolveAllArt() {
+  data.artResolved ||= {};
+  const stale = (r) => !r || r.v !== ART_VERSION || !r.cover || Date.now() - r.t > 7 * 86400e3;
+  const todo = games.filter((g) => stale(data.artResolved[g.id]));
+  if (!todo.length) return;
+
+  // Jeux hors Steam : on cherche s'ils existent aussi sur Steam (mêmes images officielles)
+  for (const g of todo) {
+    if (g.platform !== 'steam' && !g.artAppId) {
+      const hit = await art.findSteamApp(g.name, data.artCache);
+      if (hit) {
+        g.artAppId = hit.id;
+        g.artExact = hit.exact;
       }
     }
   }
-  if (changed) {
-    store.save();
-    send('games:updated', gameList());
-  }
+  const ids = [...new Set(todo.map((g) => g.steamAppId || g.artAppId).filter(Boolean))];
+  const steam = await art.steamArtBatch(ids, data.artCache);
+
+  const resolveOne = async (g) => {
+    const det = detectedArt[g.id] || {};
+    const s = steam[g.steamAppId || g.artAppId] || { cover: [], hero: [], logo: [] };
+    const pick = async (list) => {
+      for (const u of list.filter(Boolean)) {
+        if (!isWeb(u)) {
+          if (fs.existsSync(u.replace(/^file:\/\//, ''))) return u;
+        } else if (await imgcache.download(u)) return u;
+      }
+      return null;
+    };
+    // Fichiers déjà sur le PC d'abord, puis les liens du lanceur (Epic), puis la boutique Steam
+    const order = (detList, steamList) => {
+      const d = detList.filter(Boolean);
+      const web = d.filter(isWeb);
+      return g.platform === 'steam' ? [...d.filter((u) => !isWeb(u)), ...steamList, ...web] : [...d, ...steamList];
+    };
+    // Autre édition sur Steam : on garde son fond, mais la jaquette et le logo doivent être ceux du jeu
+    const otherEdition = g.platform !== 'steam' && g.artExact === false;
+    const detCovers = order([det.cover, ...(det.coverFallbacks || [])], otherEdition ? [] : s.cover);
+    const cover = await pick(otherEdition ? [...detCovers, ...art.twitchCovers(g.name), ...s.cover] : [...detCovers, ...art.twitchCovers(g.name)]);
+    const hero = await pick(order([det.hero], s.hero));
+    let logo = await pick(order([det.logo], otherEdition ? [] : s.logo));
+    if (!logo) logo = await pick([await art.wikiLogo(g.name, data.artCache)]);
+    const short = String(g.name).replace(/\s+(Legacy|Enhanced|Remastered)$/i, '');
+    if (!logo && short !== g.name) logo = await pick([await art.wikiLogo(short, data.artCache)]);
+    const prev = data.artResolved[g.id];
+    const r = { v: ART_VERSION, t: Date.now(), cover, hero: hero || cover, logo, heroPoster: !hero && !!cover };
+    // En cas de coupure réseau, on garde ce qu'on avait trouvé avant
+    data.artResolved[g.id] = cover || !prev ? r : { ...prev, t: Date.now() };
+    g.art = { cover: data.artResolved[g.id].cover, hero: data.artResolved[g.id].hero, logo: data.artResolved[g.id].logo, heroPoster: data.artResolved[g.id].heroPoster };
+  };
+
+  // 4 jeux à la fois, et l'interface est prévenue au fur et à mesure
+  const queue = [...todo];
+  let last = 0;
+  const worker = async () => {
+    for (let g; (g = queue.shift()); ) {
+      await resolveOne(g).catch(() => {});
+      if (Date.now() - last > 800) {
+        last = Date.now();
+        send('games:updated', gameList());
+      }
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  store.save();
+  send('games:updated', gameList());
 }
 
 function launchGame(id) {
@@ -405,7 +458,6 @@ function applySettings(prev = {}) {
     app.setLoginItemSettings({ openAtLogin: s.openAtLogin, args: ['--hidden'] });
   }
   if (prev.pollSeconds !== s.pollSeconds) tracker?.start(s.pollSeconds);
-  if (s.steamGridDbKey && prev.steamGridDbKey !== s.steamGridDbKey && prev.steamGridDbKey !== undefined) enrichArt();
   if (prev.screenshotKey !== s.screenshotKey || prev.recordKey !== s.recordKey) registerShortcuts();
 }
 
@@ -591,6 +643,7 @@ function ipc() {
 /* ---------------- Démarrage ---------------- */
 
 app.whenReady().then(async () => {
+  imgcache.init();
   // Enregistrement de l'écran : on donne l'écran principal + le son du PC
   session.defaultSession.setDisplayMediaRequestHandler(async (_req, cb) => {
     const sources = await desktopCapturer.getSources({ types: ['screen'] });

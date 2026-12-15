@@ -34,6 +34,7 @@ const DEFAULTS = {
   customGames: [], // jeux ajoutés à la main
   sessions: [], // { gameId, start, end }
   notifications: [], // { id, title, body, time, read }
+  artResolved: {}, // images vérifiées pour chaque jeu
   artCache: {}, // nom normalisé -> appid Steam (ou null)
   descCache: {}, // appid -> description courte
 };
