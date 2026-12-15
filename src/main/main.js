@@ -26,6 +26,11 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 const data = store.load();
+// Pseudo par défaut : le nom de la session Windows (ex. « Mirko »)
+if (!data.profile.name || data.profile.name === 'Joueur') {
+  const u = os.userInfo().username || 'Joueur';
+  data.profile.name = u.charAt(0).toUpperCase() + u.slice(1);
+}
 if (data.settings.disableGpu) app.disableHardwareAcceleration();
 
 let win = null;
@@ -167,6 +172,7 @@ function publicGame(g) {
   const a = { ...g.art };
   for (const k of ['cover', 'hero', 'logo']) if (o[k]) a[k] = o[k];
   if (o.hero) a.heroPoster = false;
+  if (o.cover) a.coverFallbacks = [];
   for (const k of ['cover', 'hero', 'logo', 'fallback']) if (a[k]) a[k] = fileUrl(a[k]);
   const ownMs = data.sessions.filter((s) => s.gameId === g.id).reduce((t, s) => t + (s.end - s.start), 0);
   const lastOwn = data.sessions.filter((s) => s.gameId === g.id).reduce((t, s) => Math.max(t, s.end), 0);

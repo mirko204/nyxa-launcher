@@ -109,7 +109,8 @@ function genCover(g) {
 }
 function coverImg(g) {
   if (!g.art.cover) return genCover(g);
-  return `<img src="${esc(g.art.cover)}" data-fb="${esc(g.art.fallback || '')}" data-gen="${esc(g.id)}" loading="lazy" alt="">`;
+  const fb = [...(g.art.coverFallbacks || []), g.art.fallback].filter(Boolean).join('|');
+  return `<img src="${esc(g.art.cover)}" data-fb="${esc(fb)}" data-gen="${esc(g.id)}" loading="lazy" alt="">`;
 }
 function gameIcon(g) {
   return `<div class="game-ico">${coverImg(g)}</div>`;
@@ -122,9 +123,9 @@ document.addEventListener(
     const img = e.target;
     if (img.tagName !== 'IMG') return;
     if (img.dataset.fb) {
-      const fb = img.dataset.fb;
-      img.dataset.fb = '';
-      img.src = fb;
+      const [next, ...rest] = img.dataset.fb.split('|');
+      img.dataset.fb = rest.join('|');
+      img.src = next;
       return;
     }
     if (img.dataset.gen) {

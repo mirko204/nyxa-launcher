@@ -17,12 +17,21 @@ async function getJson(url) {
   return res.json();
 }
 
+// "Grand Theft Auto V Legacy" -> "grand theft auto v" : on retire les mots d'édition
+const SUFFIX = / (legacy|enhanced|remastered|definitive|deluxe|ultimate|complete|goty|game of the year|standard|edition)( edition)?$/;
+const baseName = (s) => {
+  let k = simplify(s);
+  for (let i = 0; i < 3; i++) k = k.replace(SUFFIX, '').trim();
+  return k;
+};
+
 async function findSteamApp(name, cache) {
   const key = simplify(name);
   if (key in cache) return cache[key];
   try {
-    const r = await getJson(`https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(name)}&l=french&cc=FR`);
-    const hit = (r.items || []).find((i) => simplify(i.name) === key);
+    const r = await getJson(`https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(baseName(name))}&l=french&cc=FR`);
+    const items = r.items || [];
+    const hit = items.find((i) => simplify(i.name) === key) || items.find((i) => baseName(i.name) === baseName(name));
     cache[key] = hit ? hit.id : null;
   } catch {
     return null; // pas de cache en cas d'erreur réseau : on réessaiera plus tard
@@ -45,6 +54,7 @@ async function getDescription(appid, lang, cache) {
 function steamArt(appid) {
   const cdn = `https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}`;
   return {
+    coverFallbacks: [`${cdn}/library_600x900.jpg`, `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900_2x.jpg`],
     cover: `${cdn}/library_600x900_2x.jpg`,
     hero: `${cdn}/library_hero.jpg`,
     logo: `${cdn}/logo.png`,
@@ -58,7 +68,8 @@ async function twitchBoxart(name, cache) {
   const ck = `ttv:${simplify(name)}`;
   if (ck in cache) return cache[ck];
   const clean = String(name).replace(/[®™©]/g, '').trim();
-  for (const n of [...new Set([clean, clean.toUpperCase()])]) {
+  const short = clean.replace(/\s+(Legacy|Enhanced|Remastered|Definitive Edition|Deluxe Edition)$/i, '');
+  for (const n of [...new Set([clean, short, clean.toUpperCase()])]) {
     try {
       const url = `https://static-cdn.jtvnw.net/ttv-boxart/${encodeURIComponent(n)}-600x800.jpg`;
       const res = await net.fetch(url, { method: 'HEAD', redirect: 'follow' });

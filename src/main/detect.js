@@ -2,6 +2,7 @@
 // et quelques éditeurs trouvés dans la liste des programmes installés (Battle.net, EA, Rockstar).
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 const { execFile } = require('child_process');
 const { parseVdf, getCI } = require('./vdf');
 
@@ -193,6 +194,12 @@ async function detectSteam() {
         lastPlayed: pt.lastPlayed || 0,
         launch: { type: 'url', url: `steam://rungameid/${appid}` },
         art: {
+          // Si une image manque, l'interface essaie les suivantes dans l'ordre
+          coverFallbacks: [
+            `${cdn}/library_600x900.jpg`,
+            `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900_2x.jpg`,
+            `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900.jpg`,
+          ],
           cover: local.cover || `${cdn}/library_600x900_2x.jpg`,
           hero: local.hero || `${cdn}/library_hero.jpg`,
           logo: local.logo || `${cdn}/logo.png`,
@@ -217,6 +224,7 @@ function readEpicCatalog() {
       const imgs = {};
       for (const k of it.keyImages || []) imgs[k.type] = k.url;
       map[`${it.namespace}:${it.id}`] = {
+        title: it.title,
         cover: imgs.DieselGameBoxTall || imgs.OfferImageTall,
         hero: imgs.DieselGameBox || imgs.OfferImageWide || imgs.DieselStoreFrontWide,
         logo: imgs.DieselGameBoxLogo,
@@ -227,40 +235,121 @@ function readEpicCatalog() {
   return map;
 }
 
+const squash = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+// Dossiers où Windows range les raccourcis (Bureau, OneDrive, menu Démarrer)
+function shortcutFolders() {
+  const home = os.homedir();
+  const appData = process.env.APPDATA || path.join(home, 'AppData', 'Roaming');
+  return [
+    path.join(home, 'Desktop'),
+    path.join(home, 'Bureau'),
+    path.join(home, 'OneDrive', 'Desktop'),
+    path.join(home, 'OneDrive', 'Bureau'),
+    path.join(process.env.PUBLIC || 'C:\\Users\\Public', 'Desktop'),
+    path.join(appData, 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+    path.join(PROGRAM_DATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+  ];
+}
+
+// Raccourcis Internet (.url) qui lancent un jeu via le launcher Epic
+function epicShortcuts() {
+  const found = [];
+  const walk = (dir, depth) => {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory() && depth < 2) walk(p, depth + 1);
+      else if (e.isFile() && e.name.toLowerCase().endsWith('.url')) {
+        const m = (readText(p) || '').match(/URL=com\.epicgames\.launcher:\/\/apps\/([^?\r\n]+)/i);
+        if (!m) continue;
+        const parts = decodeURIComponent(m[1]).split(':');
+        found.push({ name: path.basename(e.name, '.url'), ns: parts[0], item: parts[1], app: parts[2] || parts[0] });
+      }
+    }
+  };
+  for (const d of shortcutFolders()) walk(d, 0);
+  return found;
+}
+
+// Si on ne connaît pas le dossier du jeu, on le cherche dans les emplacements Epic habituels
+function guessEpicDir(name) {
+  const want = squash(name);
+  const roots = ['C:\\Program Files\\Epic Games', 'D:\\Epic Games', 'D:\\Program Files\\Epic Games', 'E:\\Epic Games'];
+  for (const r of roots) {
+    let dirs = [];
+    try {
+      dirs = fs.readdirSync(r, { withFileTypes: true }).filter((d) => d.isDirectory());
+    } catch {
+      continue;
+    }
+    const hit = dirs.find((d) => squash(d.name) === want || squash(d.name).startsWith(want) || want.startsWith(squash(d.name)));
+    if (hit) return path.join(r, hit.name);
+  }
+  return null;
+}
+
 async function detectEpic() {
   const catalog = readEpicCatalog();
-  const dir = path.join(PROGRAM_DATA, 'Epic', 'EpicGamesLauncher', 'Data', 'Manifests');
-  let files = [];
-  try {
-    files = fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.item'));
-  } catch {
-    return [];
-  }
-  const games = [];
-  for (const f of files) {
+  const byApp = new Map();
+  const add = ({ app, ns, item, name, installDir, size }) => {
+    if (!app || byApp.has(app.toLowerCase())) return;
+    const cat = catalog[`${ns}:${item}`] || {};
+    const title = name || cat.title || (installDir && path.basename(installDir)) || app;
+    const dir = installDir && exists(installDir) ? installDir : guessEpicDir(title);
+    const launchId = ns && item ? `${ns}%3A${item}%3A${app}` : app;
+    byApp.set(app.toLowerCase(), {
+      id: `epic:${app}`,
+      platform: 'epic',
+      name: title,
+      installDir: dir,
+      sizeBytes: Number(size || 0),
+      importedMinutes: 0,
+      lastPlayed: 0,
+      launch: { type: 'url', url: `com.epicgames.launcher://apps/${launchId}?action=launch`, silentParam: '&silent=true' },
+      art: Object.fromEntries(['cover', 'hero', 'logo'].filter((k) => cat[k]).map((k) => [k, cat[k]])),
+    });
+  };
+
+  // 1. Fichiers .item du launcher (emplacement par défaut ou celui indiqué dans le registre)
+  const dataPath = await regValue('HKLM\\SOFTWARE\\WOW6432Node\\Epic Games\\EpicGamesLauncher', 'AppDataPath');
+  const dirs = [dataPath && path.join(norm(dataPath), 'Manifests'), path.join(PROGRAM_DATA, 'Epic', 'EpicGamesLauncher', 'Data', 'Manifests')].filter(Boolean);
+  for (const dir of dirs) {
+    let files = [];
     try {
-      const m = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
-      if (!m.DisplayName || !m.AppName) continue;
-      const cats = (m.AppCategories || []).map((c) => String(c).toLowerCase());
-      if (cats.length && !cats.includes('games')) continue;
-      if (m.bIsIncompleteInstall) continue;
-      const id = `${m.CatalogNamespace}%3A${m.CatalogItemId}%3A${m.AppName}`;
-      games.push({
-        id: `epic:${m.AppName}`,
-        platform: 'epic',
-        name: m.DisplayName,
-        installDir: norm(m.InstallLocation),
-        sizeBytes: Number(m.InstallSize || 0),
-        importedMinutes: 0,
-        lastPlayed: 0,
-        launch: { type: 'url', url: `com.epicgames.launcher://apps/${id}?action=launch`, silentParam: '&silent=true' },
-        art: Object.fromEntries(
-          Object.entries(catalog[`${m.CatalogNamespace}:${m.CatalogItemId}`] || {}).filter(([k, v]) => v && k !== 'description')
-        ),
-      });
-    } catch {}
+      files = fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.item'));
+    } catch {
+      continue;
+    }
+    for (const f of files) {
+      try {
+        const m = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+        if (!m.DisplayName || !m.AppName || m.bIsIncompleteInstall) continue;
+        const cats = (m.AppCategories || []).map((c) => String(c).toLowerCase());
+        if (cats.length && !cats.includes('games')) continue;
+        add({ app: m.AppName, ns: m.CatalogNamespace, item: m.CatalogItemId, name: m.DisplayName, installDir: norm(m.InstallLocation), size: m.InstallSize });
+      } catch {}
+    }
   }
-  return games;
+
+  // 2. Liste des installations tenue par le launcher
+  try {
+    const dat = JSON.parse(readText(path.join(PROGRAM_DATA, 'Epic', 'UnrealEngineLauncher', 'LauncherInstalled.dat')) || '{}');
+    for (const i of dat.InstallationList || []) {
+      if (/^UE_/i.test(i.AppName || i.ArtifactId || '')) continue; // Unreal Engine, pas un jeu
+      add({ app: i.AppName || i.ArtifactId, ns: i.NamespaceId, item: i.ItemId, installDir: norm(i.InstallLocation) });
+    }
+  } catch {}
+
+  // 3. Raccourcis du Bureau et du menu Démarrer
+  for (const sc of epicShortcuts()) add(sc);
+
+  return [...byApp.values()];
 }
 
 /* ---------------- Riot Games ---------------- */

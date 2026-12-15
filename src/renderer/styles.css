@@ -408,7 +408,7 @@ body.no-avatar #avatar-btn {
   position: absolute;
   left: 64px;
   right: 64px;
-  bottom: 290px;
+  bottom: 304px;
   max-width: 640px;
 }
 .hero-dot {
@@ -552,7 +552,7 @@ body.no-avatar #avatar-btn {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 34px;
+  bottom: 46px;
   padding: 0 64px;
 }
 .row-label {
@@ -579,7 +579,7 @@ body.no-avatar #avatar-btn {
 .row-arrow {
   position: absolute;
   right: 26px;
-  bottom: 96px;
+  bottom: 108px;
   width: 40px;
   height: 40px;
   border-radius: 50%;
