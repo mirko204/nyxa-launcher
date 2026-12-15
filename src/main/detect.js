@@ -26,6 +26,18 @@ function readText(p) {
   }
 }
 
+// Certains raccourcis sont enregistrés en UTF-16 : on gère les deux encodages
+function readAnyText(p) {
+  try {
+    const buf = fs.readFileSync(p);
+    if (buf[0] === 0xff && buf[1] === 0xfe) return buf.toString('utf16le').slice(1);
+    if (buf.length > 1 && buf[1] === 0) return buf.toString('utf16le');
+    return buf.toString('utf8').replace(/^\uFEFF/, '');
+  } catch {
+    return '';
+  }
+}
+
 function norm(p) {
   return p ? path.normalize(p.replace(/\//g, '\\')).replace(/[\\/]+$/, '') : p;
 }
@@ -266,10 +278,14 @@ function epicShortcuts() {
       const p = path.join(dir, e.name);
       if (e.isDirectory() && depth < 2) walk(p, depth + 1);
       else if (e.isFile() && e.name.toLowerCase().endsWith('.url')) {
-        const m = (readText(p) || '').match(/URL=com\.epicgames\.launcher:\/\/apps\/([^?\r\n]+)/i);
+        const text = readAnyText(p);
+        const m = text.match(/URL=com\.epicgames\.launcher:\/\/apps\/([^?\r\n]+)/i);
         if (!m) continue;
         const parts = decodeURIComponent(m[1]).split(':');
-        found.push({ name: path.basename(e.name, '.url'), ns: parts[0], item: parts[1], app: parts[2] || parts[0] });
+        // IconFile pointe en général vers l'exe du jeu : ça donne son dossier
+        const icon = (text.match(/IconFile=([^\r\n]+)/i) || [])[1];
+        const installDir = icon && /\.exe$/i.test(icon.trim()) ? path.dirname(icon.trim()) : null;
+        found.push({ name: path.basename(e.name, '.url'), ns: parts[0], item: parts[1], app: parts[2] || parts[0], installDir });
       }
     }
   };
@@ -280,7 +296,7 @@ function epicShortcuts() {
 // Si on ne connaît pas le dossier du jeu, on le cherche dans les emplacements Epic habituels
 function guessEpicDir(name) {
   const want = squash(name);
-  const roots = ['C:\\Program Files\\Epic Games', 'D:\\Epic Games', 'D:\\Program Files\\Epic Games', 'E:\\Epic Games'];
+  const roots = [path.join(os.homedir(), 'Epic Games'), 'C:\\Program Files\\Epic Games', 'D:\\Epic Games', 'D:\\Program Files\\Epic Games', 'E:\\Epic Games'];
   for (const r of roots) {
     let dirs = [];
     try {

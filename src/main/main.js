@@ -326,7 +326,7 @@ function setupUpdates() {
   });
   autoUpdater.on('error', () => setUpdate({ state: 'error' }));
   checkUpdates();
-  setInterval(checkUpdates, 4 * 3600 * 1000);
+  setInterval(checkUpdates, 30 * 60 * 1000);
 }
 
 /* ---------------- Stats système ---------------- */

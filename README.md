@@ -56,7 +56,7 @@ GitHub le fabrique aussi tout seul : à chaque changement sur `main`, l'onglet *
 
 ## Mises à jour automatiques
 
-Myrix vérifie toutes les 4 heures s'il existe une nouvelle version dans les Releases du dépôt, la télécharge et l'installe quand tu le fermes (ou tout de suite depuis Paramètres > Système). Ça marche seulement si le dépôt est **public** et si Myrix a été installé avec `Myrix-Setup-x.x.x.exe`.
+Myrix vérifie au démarrage puis toutes les 30 minutes s'il existe une nouvelle version dans les Releases du dépôt, la télécharge et l'installe quand tu le fermes (ou tout de suite depuis Paramètres > Système). Ça marche seulement si le dépôt est **public** et si Myrix a été installé avec `Myrix-Setup-x.x.x.exe`.
 
 ## Astuces
 
