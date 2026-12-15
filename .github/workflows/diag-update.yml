@@ -1,0 +1,46 @@
+name: Diagnostic mise à jour
+
+on:
+  workflow_dispatch:
+
+jobs:
+  diag:
+    runs-on: windows-latest
+    steps:
+      - name: Scénario du PC (0.2.4 -> 0.2.6, Myrix ouvert, -> dernière version)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $repo = $env:GITHUB_REPOSITORY
+          function Get-Setup($tag) { gh release download $tag --repo $repo --pattern "*.exe" --dir "r\$tag" --clobber; (Get-ChildItem "r\$tag\*.exe")[0].FullName }
+          function Run-Setup($exe, $a) {
+            $t = Get-Date
+            $p = Start-Process $exe -ArgumentList $a -PassThru
+            if (-not $p.WaitForExit(180000)) { Write-Host "BLOQUÉ"; $p.Kill() }
+            Write-Host "$([IO.Path]::GetFileName($exe)) $a -> code $($p.ExitCode) en $([int]((Get-Date)-$t).TotalSeconds) s"
+          }
+          function Show-State($label) {
+            Write-Host "=== $label"
+            foreach ($d in "Myrix","myrix-launcher") { $e = "$env:LOCALAPPDATA\Programs\$d\Myrix.exe"; if (Test-Path $e) { Write-Host "$d : $((Get-Item $e).VersionInfo.ProductVersion)" } elseif (Test-Path (Split-Path $e)) { Write-Host "$d : dossier sans exe" } }
+            Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -EA 0 | ? DisplayName -match Myrix | % { Write-Host "Uninstall : $($_.DisplayName) | $($_.UninstallString) | IL=$($_.InstallLocation)" }
+            $k = Get-ItemProperty 'HKCU:\Software\56654c66-882e-5dd9-bd55-63ec0ba4a98b' -EA 0
+            Write-Host "Clé appli : $(if ($k) { $k.InstallLocation } else { 'absente' })"
+          }
+          $latest = gh release view --repo $repo --json tagName -q .tagName
+          Run-Setup (Get-Setup v0.2.4) "/S"; Show-State "après 0.2.4"
+          Run-Setup (Get-Setup v0.2.6) "--updated /S"; Show-State "après 0.2.6"
+          $app = Start-Process "$env:LOCALAPPDATA\Programs\Myrix\Myrix.exe" -PassThru
+          Start-Sleep 15
+          Write-Host "Myrix ouvert : $((Get-Process Myrix -EA 0).Count) processus"
+          $new = Get-Setup $latest
+          $p = Start-Process $new -ArgumentList '--updated','/S','--force-run' -PassThru
+          Start-Sleep 1
+          Get-Process Myrix -EA 0 | Stop-Process -EA 0   # l'appli quitte pendant que l'installateur démarre
+          if (-not $p.WaitForExit(180000)) { Write-Host "BLOQUÉ" }
+          Write-Host "$latest avec Myrix ouvert -> code $($p.ExitCode)"
+          Start-Sleep 5
+          Show-State "après $latest"
+          Write-Host "--- Même chose sans Myrix ouvert"
+          Get-Process Myrix -EA 0 | Stop-Process -EA 0; Start-Sleep 3
+          Run-Setup $new "--updated /S"; Show-State "après $latest (2e essai)"
