@@ -28,6 +28,34 @@ jobs:
       - name: Création de l'installateur
         run: npx electron-builder --win nsis --publish never
 
+      # Vérifie qu'une mise à jour s'installe toute seule, sans fenêtre ni blocage :
+      # installe la version précédente, puis la nouvelle comme le fait Myrix (--updated /S)
+      - name: Test de la mise à jour silencieuse
+        shell: pwsh
+        run: |
+          $dir = "$env:LOCALAPPDATA\Programs\Myrix"
+          function Run-Setup($exe, $a) {
+            $p = Start-Process $exe -ArgumentList $a -PassThru
+            if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "Installateur bloqué : $exe $a" }
+            Write-Host "$exe $a -> code $($p.ExitCode)"
+          }
+          $prev = gh release view --repo $env:GITHUB_REPOSITORY --json tagName -q .tagName 2>$null
+          if ($prev) {
+            gh release download $prev --repo $env:GITHUB_REPOSITORY --pattern "*.exe" --dir prev
+            $old = Get-ChildItem prev\*.exe | Select-Object -First 1
+            try { Run-Setup $old.FullName "/S" } catch { Write-Warning $_ }
+          }
+          $new = Get-ChildItem dist\Myrix-Setup-*.exe | Select-Object -First 1
+          Run-Setup $new.FullName "--updated /S"
+          Start-Sleep 3
+          $v = (Get-Item "$dir\Myrix.exe").VersionInfo.ProductVersion
+          Write-Host "Version installée : $v"
+          if ($v -notlike "$((Get-Content package.json | ConvertFrom-Json).version)*") { throw "Mauvaise version installée : $v" }
+          Run-Setup $new.FullName "--updated /S"
+          if (-not (Test-Path "$dir\Myrix.exe")) { throw "Myrix.exe absent après réinstallation" }
+        env:
+          GH_TOKEN: ${{ github.token }}
+
       - uses: actions/upload-artifact@v4
         with:
           name: Myrix-Setup

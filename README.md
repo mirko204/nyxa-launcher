@@ -26,7 +26,7 @@ Jeux détectés tout seuls : Steam, Epic Games, Riot Games (VALORANT, League of 
 
 1. Va dans l'onglet **Releases** du dépôt sur GitHub et télécharge `Myrix-Setup-x.x.x.exe`.
 2. Lance le fichier. Windows peut afficher « Windows a protégé votre ordinateur » parce que l'application n'est pas signée : clique sur **Informations complémentaires** puis **Exécuter quand même**.
-3. Suis l'installation. Myrix apparaît sur ton bureau et dans le menu Démarrer.
+3. L'installation se fait toute seule en quelques secondes. Myrix apparaît sur ton bureau et dans le menu Démarrer, puis se met à jour tout seul.
 
 ## Le lancer depuis le code
 

@@ -1,7 +1,7 @@
 {
   "name": "myrix-launcher",
   "productName": "Myrix",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "Launcher de jeux PC pour Windows : tous tes jeux au même endroit, ton temps de jeu et tes captures.",
   "main": "src/main/main.js",
   "author": "mirko204",
@@ -41,8 +41,7 @@
       "artifactName": "Myrix-Setup-${version}.${ext}"
     },
     "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
+      "oneClick": true,
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
@@ -50,7 +49,9 @@
       "installerLanguages": [
         "fr_FR"
       ],
-      "language": "1036"
+      "language": "1036",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
     },
     "publish": [
       {
