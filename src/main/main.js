@@ -10,13 +10,14 @@ const { detectAll } = require('./detect');
 const { Tracker } = require('./tracker');
 const captures = require('./captures');
 const art = require('./art');
+const { autoUpdater } = require('electron-updater');
 
-const APP_NAME = 'Nyxa';
+const APP_NAME = 'Myrix';
 const ROOT = path.join(__dirname, '..', '..');
 const ICON = path.join(ROOT, 'assets', 'icon.png');
 
 app.setName(APP_NAME);
-if (process.platform === 'win32') app.setAppUserModelId('com.mirko.nyxa');
+if (process.platform === 'win32') app.setAppUserModelId('com.mirko.myrix');
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -165,7 +166,8 @@ function publicGame(g) {
   const o = data.overrides[g.id] || {};
   const a = { ...g.art };
   for (const k of ['cover', 'hero', 'logo']) if (o[k]) a[k] = o[k];
-  for (const k of Object.keys(a)) a[k] = fileUrl(a[k]);
+  if (o.hero) a.heroPoster = false;
+  for (const k of ['cover', 'hero', 'logo', 'fallback']) if (a[k]) a[k] = fileUrl(a[k]);
   const ownMs = data.sessions.filter((s) => s.gameId === g.id).reduce((t, s) => t + (s.end - s.start), 0);
   const lastOwn = data.sessions.filter((s) => s.gameId === g.id).reduce((t, s) => Math.max(t, s.end), 0);
   return {
@@ -188,8 +190,8 @@ const gameList = () => games.map(publicGame);
 
 async function scanGames() {
   games = await detectAll(data.customGames);
-  // Mode démo pour tester l'interface sans Windows : NYXA_DEMO=chemin/vers/demo.js
-  if (process.env.NYXA_DEMO) games = require(process.env.NYXA_DEMO)(data);
+  // Mode démo pour tester l'interface sans Windows : MYRIX_DEMO=chemin/vers/demo.js
+  if (process.env.MYRIX_DEMO) games = require(process.env.MYRIX_DEMO)(data);
   enrichArt(); // en arrière-plan
   return gameList();
 }
@@ -199,16 +201,32 @@ async function enrichArt() {
   let changed = false;
   const key = data.settings.steamGridDbKey;
   for (const g of games) {
-    if (g.platform === 'steam' || g.art.cover) continue;
-    const id = await art.findSteamApp(g.name, data.artCache);
-    if (id) {
-      g.artAppId = id;
-      g.art = art.steamArt(id);
-      changed = true;
-    } else if (key) {
-      const a = await art.steamGridDbArt(g.name, key, data.artCache);
+    if (g.platform === 'steam') continue;
+    if (!g.art.cover) {
+      const id = await art.findSteamApp(g.name, data.artCache);
+      if (id) {
+        g.artAppId = id;
+        g.art = art.steamArt(id);
+        changed = true;
+        continue;
+      }
+      const a = key ? await art.steamGridDbArt(g.name, key, data.artCache) : null;
       if (a) {
         g.art = a;
+        changed = true;
+        continue;
+      }
+      const cover = await art.twitchBoxart(g.name, data.artCache);
+      if (cover) {
+        // Jaquette verticale : elle sert aussi d'affiche sur le fond de l'accueil
+        g.art = { ...g.art, cover, hero: g.art.hero || cover, heroPoster: !g.art.hero };
+        changed = true;
+      }
+    }
+    if (!g.art.logo && g.art.cover) {
+      const logo = await art.wikiLogo(g.name, data.artCache);
+      if (logo) {
+        g.art.logo = logo;
         changed = true;
       }
     }
@@ -253,7 +271,7 @@ async function takeScreenshot() {
   const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
   const src = sources.find((s) => s.display_id === String(d.id)) || sources[0];
   if (!src) return null;
-  const dir = captures.nyxaFolders().image;
+  const dir = captures.myrixFolders().image;
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${fileSafe(gameRunningName())}_${stamp()}.png`);
   fs.writeFileSync(file, src.thumbnail.toPNG());
@@ -272,6 +290,37 @@ function registerShortcuts() {
   try {
     if (recordKey) globalShortcut.register(recordKey, () => send('record:toggle'));
   } catch {}
+}
+
+/* ---------------- Mises à jour ---------------- */
+
+// Les nouvelles versions publiées dans les Releases GitHub s'installent toutes seules
+let update = { state: 'idle', version: null };
+function setUpdate(patch) {
+  update = { ...update, ...patch };
+  send('update:state', update);
+}
+function checkUpdates() {
+  if (!app.isPackaged) return setUpdate({ state: 'dev' });
+  setUpdate({ state: 'checking' });
+  autoUpdater.checkForUpdates().catch(() => setUpdate({ state: 'error' }));
+}
+function setupUpdates() {
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('update-available', (i) => {
+    setUpdate({ state: 'downloading', version: i.version });
+    notify('Mise à jour', `Myrix ${i.version} est en cours de téléchargement`);
+  });
+  autoUpdater.on('update-not-available', () => setUpdate({ state: 'latest' }));
+  autoUpdater.on('download-progress', (p) => setUpdate({ state: 'downloading', percent: Math.round(p.percent) }));
+  autoUpdater.on('update-downloaded', (i) => {
+    setUpdate({ state: 'ready', version: i.version });
+    notify('Mise à jour prête', `Myrix ${i.version} s’installera quand tu fermeras Myrix`, { system: true });
+  });
+  autoUpdater.on('error', () => setUpdate({ state: 'error' }));
+  checkUpdates();
+  setInterval(checkUpdates, 4 * 3600 * 1000);
 }
 
 /* ---------------- Stats système ---------------- */
@@ -445,7 +494,7 @@ function ipc() {
     return true;
   });
   h('captures:openFolder', () => {
-    const d = captures.nyxaFolders().video;
+    const d = captures.myrixFolders().video;
     fs.mkdirSync(d, { recursive: true });
     shell.openPath(d);
   });
@@ -466,7 +515,7 @@ function ipc() {
     overlayToast(on ? 'Enregistrement démarré' : 'Enregistrement terminé');
   });
   h('captures:saveRecording', (buf) => {
-    const dir = captures.nyxaFolders().video;
+    const dir = captures.myrixFolders().video;
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, `${fileSafe(gameRunningName())}_${stamp()}.webm`);
     fs.writeFileSync(file, Buffer.from(buf));
@@ -476,6 +525,12 @@ function ipc() {
   });
 
   h('sys:stats', systemStats);
+  h('update:get', () => update);
+  h('update:check', () => checkUpdates());
+  h('update:install', () => {
+    quitting = true;
+    autoUpdater.quitAndInstall();
+  });
 
   h('win:minimize', () => win.minimize());
   h('win:maximize', () => (win.isMaximized() ? win.unmaximize() : win.maximize()));
@@ -528,6 +583,7 @@ app.whenReady().then(async () => {
   send('games:updated', gameList());
   tracker.start(data.settings.pollSeconds);
   registerShortcuts();
+  setupUpdates();
   applySettings({ pollSeconds: data.settings.pollSeconds, screenshotKey: data.settings.screenshotKey, recordKey: data.settings.recordKey });
 });
 

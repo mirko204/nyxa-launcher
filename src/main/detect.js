@@ -206,7 +206,29 @@ async function detectSteam() {
 
 /* ---------------- Epic Games ---------------- */
 
+// Le launcher Epic garde un cache du catalogue (JSON en base64) avec les images de chaque jeu
+function readEpicCatalog() {
+  const map = {};
+  const text = readText(path.join(PROGRAM_DATA, 'Epic', 'EpicGamesLauncher', 'Data', 'Catalog', 'catcache.bin'));
+  if (!text) return map;
+  try {
+    const items = JSON.parse(Buffer.from(text.trim(), 'base64').toString('utf8'));
+    for (const it of items) {
+      const imgs = {};
+      for (const k of it.keyImages || []) imgs[k.type] = k.url;
+      map[`${it.namespace}:${it.id}`] = {
+        cover: imgs.DieselGameBoxTall || imgs.OfferImageTall,
+        hero: imgs.DieselGameBox || imgs.OfferImageWide || imgs.DieselStoreFrontWide,
+        logo: imgs.DieselGameBoxLogo,
+        description: it.description,
+      };
+    }
+  } catch {}
+  return map;
+}
+
 async function detectEpic() {
+  const catalog = readEpicCatalog();
   const dir = path.join(PROGRAM_DATA, 'Epic', 'EpicGamesLauncher', 'Data', 'Manifests');
   let files = [];
   try {
@@ -232,7 +254,9 @@ async function detectEpic() {
         importedMinutes: 0,
         lastPlayed: 0,
         launch: { type: 'url', url: `com.epicgames.launcher://apps/${id}?action=launch`, silentParam: '&silent=true' },
-        art: {},
+        art: Object.fromEntries(
+          Object.entries(catalog[`${m.CatalogNamespace}:${m.CatalogItemId}`] || {}).filter(([k, v]) => v && k !== 'description')
+        ),
       });
     } catch {}
   }

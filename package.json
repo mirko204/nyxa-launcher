@@ -1,7 +1,7 @@
 {
-  "name": "nyxa-launcher",
-  "productName": "Nyxa",
-  "version": "0.1.0",
+  "name": "myrix-launcher",
+  "productName": "Myrix",
+  "version": "0.2.0",
   "description": "Launcher de jeux PC pour Windows : tous tes jeux au même endroit, ton temps de jeu et tes captures.",
   "main": "src/main/main.js",
   "author": "mirko204",
@@ -17,8 +17,8 @@
     "electron-builder": "^26.18.0"
   },
   "build": {
-    "appId": "com.mirko.nyxa",
-    "productName": "Nyxa",
+    "appId": "com.mirko.myrix",
+    "productName": "Myrix",
     "copyright": "mirko204",
     "directories": {
       "output": "dist"
@@ -38,7 +38,7 @@
         }
       ],
       "icon": "assets/icon.png",
-      "artifactName": "Nyxa-Setup-${version}.${ext}"
+      "artifactName": "Myrix-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -46,11 +46,22 @@
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Nyxa",
+      "shortcutName": "Myrix",
       "installerLanguages": [
         "fr_FR"
       ],
       "language": "1036"
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "mirko204",
+        "repo": "nyxa-launcher",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

@@ -12,7 +12,7 @@ const simplify = (s) =>
     .trim();
 
 async function getJson(url) {
-  const res = await net.fetch(url, { headers: { 'User-Agent': 'NyxaLauncher' } });
+  const res = await net.fetch(url, { headers: { 'User-Agent': 'MyrixLauncher/0.2' } });
   if (!res.ok) throw new Error(String(res.status));
   return res.json();
 }
@@ -52,7 +52,41 @@ function steamArt(appid) {
   };
 }
 
-module.exports = { findSteamApp, getDescription, steamArt };
+// Jaquettes Twitch (sans clé) : https://static-cdn.jtvnw.net/ttv-boxart/<Nom>-600x800.jpg
+// Un nom inconnu redirige vers une image "404_boxart", qu'on écarte.
+async function twitchBoxart(name, cache) {
+  const ck = `ttv:${simplify(name)}`;
+  if (ck in cache) return cache[ck];
+  const clean = String(name).replace(/[®™©]/g, '').trim();
+  for (const n of [...new Set([clean, clean.toUpperCase()])]) {
+    try {
+      const url = `https://static-cdn.jtvnw.net/ttv-boxart/${encodeURIComponent(n)}-600x800.jpg`;
+      const res = await net.fetch(url, { method: 'HEAD', redirect: 'follow' });
+      if (res.ok && !res.url.includes('404_boxart')) return (cache[ck] = url);
+    } catch {
+      return null;
+    }
+  }
+  return (cache[ck] = null);
+}
+
+// Logo du jeu depuis Wikipédia (seulement si l'image est bien un logo)
+async function wikiLogo(name, cache) {
+  const ck = `wiki:${simplify(name)}`;
+  if (ck in cache) return cache[ck];
+  let logo = null;
+  try {
+    const t = encodeURIComponent(String(name).replace(/[®™©]/g, '').trim().replace(/ /g, '_'));
+    const d = await getJson(`https://en.wikipedia.org/api/rest_v1/page/summary/${t}`);
+    const src = d?.originalimage?.source || '';
+    if (/video game/i.test(d?.description || '') && /logo/i.test(src)) logo = src.split('?')[0];
+  } catch {
+    return null;
+  }
+  return (cache[ck] = logo);
+}
+
+module.exports = { findSteamApp, getDescription, steamArt, twitchBoxart, wikiLogo };
 
 // SteamGridDB (gratuit, clé facultative) : jaquettes, fonds et logos pour tous les jeux,
 // y compris ceux qui ne sont pas sur Steam (VALORANT, Fortnite…)

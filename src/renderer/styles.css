@@ -1719,3 +1719,26 @@ body.no-avatar #avatar-btn {
   background: rgba(18, 11, 31, 0.1);
   color: #120b1f;
 }
+
+/* Fond de l'accueil quand on n'a qu'une jaquette verticale */
+.poster-fill {
+  position: absolute;
+  inset: -60px;
+  background-size: cover;
+  background-position: center;
+  filter: blur(46px) saturate(1.5) brightness(0.8);
+}
+.poster {
+  position: absolute;
+  right: 9%;
+  top: 52%;
+  transform: translateY(-50%) rotate(2deg);
+  height: 74%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: 26px;
+  box-shadow: 0 40px 90px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+body:not(.page-home) .poster {
+  display: none;
+}

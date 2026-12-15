@@ -25,16 +25,14 @@ jobs:
       - name: Test de la détection des jeux
         run: node scripts/smoke.js
 
-      - name: Création de l'installateur
-        run: npx electron-builder --win nsis --publish never
+      # Fabrique l'installateur et le publie dans Releases (une fois par numéro de version).
+      # Myrix télécharge ensuite les nouvelles versions tout seul.
+      - name: Création et publication de l'installateur
+        run: npx electron-builder --win nsis --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Nyxa-Setup
+          name: Myrix-Setup
           path: dist/*.exe
-
-      - name: Publication de la version
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/*.exe

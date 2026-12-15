@@ -43,7 +43,7 @@ let file = null;
 let timer = null;
 
 function load() {
-  file = path.join(app.getPath('userData'), 'nyxa-data.json');
+  file = path.join(app.getPath('userData'), 'myrix-data.json');
   try {
     const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
     data = { ...structuredClone(DEFAULTS), ...raw };

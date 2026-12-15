@@ -10,8 +10,8 @@ function defaultFolders() {
   const videos = app.getPath('videos');
   const pictures = app.getPath('pictures');
   return [
-    path.join(videos, 'Nyxa'),
-    path.join(pictures, 'Nyxa'),
+    path.join(videos, 'Myrix'),
+    path.join(pictures, 'Myrix'),
     path.join(videos, 'Captures'), // Xbox Game Bar
     path.join(videos, 'NVIDIA'),
     path.join(videos, 'Radeon ReLive'),
@@ -19,8 +19,8 @@ function defaultFolders() {
   ];
 }
 
-function nyxaFolders() {
-  return { video: path.join(app.getPath('videos'), 'Nyxa'), image: path.join(app.getPath('pictures'), 'Nyxa') };
+function myrixFolders() {
+  return { video: path.join(app.getPath('videos'), 'Myrix'), image: path.join(app.getPath('pictures'), 'Myrix') };
 }
 
 function scan(extraFolders = []) {
@@ -53,4 +53,4 @@ function scan(extraFolders = []) {
   return { items: items.slice(0, 600), folders };
 }
 
-module.exports = { scan, defaultFolders, nyxaFolders };
+module.exports = { scan, defaultFolders, myrixFolders };

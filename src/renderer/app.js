@@ -1,5 +1,5 @@
 /* global icon, t, setLang */
-const api = window.nyxa;
+const api = window.myrix;
 
 const S = {
   settings: {},
@@ -198,6 +198,10 @@ function updateBackground() {
   }
   if (isVideo(url)) return show(`<video src="${esc(url)}" autoplay muted loop playsinline></video>`);
   const g = selected();
+  // Image verticale (jaquette) : fond flou + affiche nette à droite
+  if (s.background !== 'custom' && g?.art.heroPoster) {
+    return show(`<div class="poster-fill" style="background-image:url('${esc(url)}')"></div><img class="poster" src="${esc(url)}" alt="">`);
+  }
   const tryLoad = (u, fb) => {
     const im = new Image();
     im.onload = () => bgCurrent === key && show('', `url("${u}")`);
@@ -759,7 +763,14 @@ function systemHtml() {
     ${settingRow(t('sys.startMin'), t('sys.startMin.d'), toggle('startMinimized'))}
     ${settingRow(t('sys.tray'), t('sys.tray.d'), toggle('closeToTray'))}
     <div class="group-title">${t('sys.about')}</div>
-    ${settingRow(`Nyxa ${esc(S.version)}`, t('sys.about.d'), `<button class="btn btn-glass btn-sm" data-act="quit">${icon('power', 14)} ${t('menu.quit')}</button>`)}`;
+    ${settingRow(`Myrix ${esc(S.version)}`, t('sys.about.d'), `<button class="btn btn-glass btn-sm" data-act="quit">${icon('power', 14)} ${t('menu.quit')}</button>`)}
+    ${settingRow(
+      t('upd.title'),
+      t('upd.' + (S.update?.state || 'idle'), { v: esc(S.update?.version || ''), p: S.update?.percent ?? 0 }),
+      S.update?.state === 'ready'
+        ? `<button class="btn btn-primary btn-sm" data-act="update-install">${icon('refresh', 14)} ${t('upd.install')}</button>`
+        : `<button class="btn btn-glass btn-sm" data-act="update-check">${icon('refresh', 14)} ${t('upd.check')}</button>`
+    )}`;
 }
 
 /* ---------------- Couches flottantes ---------------- */
@@ -1118,6 +1129,10 @@ document.addEventListener('click', async (e) => {
       return closeLayer();
     case 'quit':
       return api['win:quit']();
+    case 'update-check':
+      return api['update:check']();
+    case 'update-install':
+      return api['update:install']();
     case 'sgdb-link':
       return api['app:openExternal']('https://www.steamgriddb.com/profile/preferences/api');
     case 'cap-folder':
@@ -1273,6 +1288,11 @@ async function init() {
     else S.captures = null;
   });
   api.on('win:maximized', setMaxIcon);
+  S.update = await api['update:get']();
+  api.on('update:state', (u) => {
+    S.update = u;
+    if (S.page === 'settings' && S.settingsTab === 'system') renderSettings();
+  });
 }
 
 init();
