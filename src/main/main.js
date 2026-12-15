@@ -350,6 +350,11 @@ function removeStaleInstall() {
 }
 
 function setupUpdates() {
+  const logFile = path.join(app.getPath('userData'), 'updater.log');
+  const log = (lvl) => (...a) => {
+    try { fs.appendFileSync(logFile, `${new Date().toISOString()} ${lvl} ${a.map(String).join(' ')}\n`); } catch {}
+  };
+  autoUpdater.logger = { info: log('info'), warn: log('warn'), error: log('error'), debug: () => {} };
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.on('update-available', (i) => {
