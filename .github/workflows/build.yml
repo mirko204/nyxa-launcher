@@ -47,7 +47,14 @@ jobs:
           }
           $new = Get-ChildItem dist\Myrix-Setup-*.exe | Select-Object -First 1
           Run-Setup $new.FullName "--updated /S"
-          Start-Sleep 3
+          for ($i = 0; $i -lt 60 -and -not (Test-Path "$dir\Myrix.exe"); $i++) {
+            if ($i % 10 -eq 0) {
+              Write-Host "Attente $i s :"; Get-ChildItem $dir -EA 0 | Select-Object -First 8 Name | Out-String | Write-Host
+              Get-Process | Where-Object { $_.Name -match 'Myrix|Un_|Au_|setup' } | Select-Object Name, Id, Path | Out-String | Write-Host
+            }
+            Start-Sleep 1
+          }
+          if (-not (Test-Path "$dir\Myrix.exe")) { throw "Myrix.exe absent après la mise à jour" }
           $v = (Get-Item "$dir\Myrix.exe").VersionInfo.ProductVersion
           Write-Host "Version installée : $v"
           if ($v -notlike "$((Get-Content package.json | ConvertFrom-Json).version)*") { throw "Mauvaise version installée : $v" }
