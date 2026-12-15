@@ -33,7 +33,6 @@ jobs:
       - name: Test de la mise à jour silencieuse
         shell: pwsh
         run: |
-          $dir = "$env:LOCALAPPDATA\Programs\Myrix"
           function Run-Setup($exe, $a) {
             $p = Start-Process $exe -ArgumentList $a -PassThru
             if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "Installateur bloqué : $exe $a" }
@@ -47,27 +46,12 @@ jobs:
           }
           $new = Get-ChildItem dist\Myrix-Setup-*.exe | Select-Object -First 1
           Run-Setup $new.FullName "--updated /S"
-          for ($i = 0; $i -lt 60 -and -not (Test-Path "$dir\Myrix.exe"); $i++) {
-            if ($i % 10 -eq 0) {
-              Write-Host "Attente $i s :"; Get-ChildItem $dir -EA 0 | Select-Object -First 8 Name | Out-String | Write-Host
-              Get-Process | Where-Object { $_.Name -match 'Myrix|Un_|Au_|setup' } | Select-Object Name, Id, Path | Out-String | Write-Host
-            }
-            Start-Sleep 1
-          }
-          if (-not (Test-Path "$dir\Myrix.exe")) {
-            Write-Host "--- Diagnostic ---"
-            Get-ChildItem "$env:LOCALAPPDATA\Programs", "$env:ProgramFiles" -Directory -EA 0 | Where-Object Name -match 'myrix' | ForEach-Object { Write-Host "Dossier : $($_.FullName)"; Get-ChildItem $_.FullName | Select-Object -First 5 Name | Out-String | Write-Host }
-            Get-ChildItem "$env:LOCALAPPDATA\Programs", "$env:ProgramFiles" -Recurse -Filter Myrix.exe -EA 0 -Depth 2 | ForEach-Object { Write-Host "Trouvé : $($_.FullName)" }
-            foreach ($k in 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*') {
-              Get-ItemProperty $k -EA 0 | Where-Object DisplayName -match 'Myrix' | Select-Object PSPath, DisplayName, InstallLocation, UninstallString | Format-List | Out-String | Write-Host
-            }
-            Get-ItemProperty "HKCU:\Software\*" -EA 0 | Where-Object { $_.PSChildName -match '56654c66|myrix' } | Format-List | Out-String | Write-Host
-            Write-Host "Nouvel essai sans --updated :"
-            Run-Setup $new.FullName "/S"
-            Start-Sleep 5
-            Write-Host "Myrix.exe présent : $(Test-Path "$dir\Myrix.exe")"
-            throw "Myrix.exe absent après la mise à jour"
-          }
+          # Le dossier d'installation est celui enregistré par l'installateur
+          $reg = 'HKCU:\Software\56654c66-882e-5dd9-bd55-63ec0ba4a98b'
+          $dir = (Get-ItemProperty $reg -EA 0).InstallLocation
+          Write-Host "Dossier d'installation : $dir"
+          for ($i = 0; $i -lt 30 -and -not (Test-Path "$dir\Myrix.exe"); $i++) { Start-Sleep 1 }
+          if (-not (Test-Path "$dir\Myrix.exe")) { throw "Myrix.exe absent après la mise à jour" }
           $v = (Get-Item "$dir\Myrix.exe").VersionInfo.ProductVersion
           Write-Host "Version installée : $v"
           if ($v -notlike "$((Get-Content package.json | ConvertFrom-Json).version)*") { throw "Mauvaise version installée : $v" }
