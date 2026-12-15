@@ -95,24 +95,20 @@ function hue(str) {
   for (const c of str) h = (h * 31 + c.charCodeAt(0)) % 360;
   return h;
 }
-// Jaquette fabriquée quand aucune image n'est trouvée
-function genCover(g) {
+// Fond d'un jeu (visuel officiel horizontal), ou un dégradé à ses couleurs s'il n'en a pas
+function artBg(g) {
+  const src = g.art.thumb || g.art.hero;
+  if (src) return `<img class="art-bg" src="${esc(src)}" data-gen="${esc(g.id)}" decoding="async" draggable="false" alt="">`;
   const h = hue(g.name);
-  const longest = Math.max(...g.name.split(/\s+/).map((w) => w.length));
-  const size = Math.max(10, Math.min(18, Math.floor(112 / longest)));
-  const initials = g.name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join('');
-  return `<div class="gen-cover" style="--fs:${size}px;background:linear-gradient(165deg,hsl(${h} 75% 55%) 0%,hsl(${(h + 40) % 360} 70% 30%) 55%,#0d0818 100%)"><span class="full">${esc(g.name)}</span><span class="ini">${esc(initials)}</span></div>`;
+  return `<span class="art-bg gen" style="background:radial-gradient(120% 140% at 80% 10%,hsl(${h} 70% 42%),transparent 60%),linear-gradient(135deg,hsl(${(h + 50) % 360} 60% 22%),#0b0714)"></span>`;
 }
-function coverImg(g) {
-  if (!g.art.cover) return genCover(g);
-  return `<img src="${esc(g.art.cover)}" data-gen="${esc(g.id)}" decoding="async" draggable="false" alt="">`;
+function artLogo(g, cls = 'art-logo') {
+  return g.art.logo
+    ? `<img class="${cls}" src="${esc(g.art.logo)}" data-logo-text="${esc(g.name)}" decoding="async" draggable="false" alt="${esc(g.name)}">`
+    : `<span class="${cls} as-text">${esc(g.name)}</span>`;
 }
 function gameIcon(g) {
-  return `<div class="game-ico">${coverImg(g)}</div>`;
+  return `<div class="game-ico">${artBg(g)}</div>`;
 }
 
 // Les images apparaissent en fondu une fois chargées
@@ -132,7 +128,9 @@ document.addEventListener(
     }
     if (img.dataset.gen) {
       const g = gameById(img.dataset.gen);
-      if (g) img.outerHTML = genCover(g);
+      if (g) img.outerHTML = artBg({ ...g, art: { ...g.art, hero: null } });
+    } else if (img.dataset.logoText) {
+      img.outerHTML = `<span class="${img.className} as-text">${esc(img.dataset.logoText)}</span>`;
     } else if (img.dataset.logo) {
       img.outerHTML = `<h1 class="hero-title">${esc(img.dataset.logo)}</h1>`;
     }
@@ -173,7 +171,7 @@ function updateBackground() {
   else {
     const g = selected();
     if (g) {
-      url = g.art.hero || g.art.fallback || null;
+      url = g.art.hero || null;
       if (!url) gen = g;
     }
   }
@@ -201,10 +199,6 @@ function updateBackground() {
   }
   if (isVideo(url)) return show(`<video src="${esc(url)}" autoplay muted loop playsinline></video>`);
   const g = selected();
-  // Image verticale (jaquette) : fond flou + affiche nette à droite
-  if (s.background !== 'custom' && g?.art.heroPoster) {
-    return show(`<div class="poster-fill" style="background-image:url('${esc(url)}')"></div><img class="poster" src="${esc(url)}" alt="">`);
-  }
   const tryLoad = (u, fb) => {
     const im = new Image();
     im.onload = () => bgCurrent === key && show('', `url("${u}")`);
@@ -213,13 +207,12 @@ function updateBackground() {
       else if (g) {
         bgCurrent = null;
         g.art.hero = null;
-        g.art.fallback = null;
         updateBackground();
       }
     };
     im.src = u;
   };
-  tryLoad(url, s.background === 'custom' ? null : selected()?.art.fallback);
+  tryLoad(url, null);
 }
 
 /* ---------------- Navigation ---------------- */
@@ -290,16 +283,17 @@ function heroHTML(g) {
       </div>`;
 }
 
-function coverButton(x, selectedId) {
-  return `<button class="cover tilt ${x.id === selectedId ? 'selected' : ''}" data-select="${esc(x.id)}" title="${esc(x.name)}">
-      ${coverImg(x)}
-      <span class="shine"></span>
+function gameTab(x, selectedId) {
+  return `<button class="tab ${x.id === selectedId ? 'selected' : ''}" data-select="${esc(x.id)}" title="${esc(x.name)}">
+      ${artBg(x)}
+      <span class="tab-shade"></span>
+      ${artLogo(x, 'tab-logo')}
       ${S.running.includes(x.id) ? `<span class="live">${t('home.live')}</span>` : ''}
       ${x.favorite ? `<span class="fav">${icon('star', 14)}</span>` : ''}
     </button>`;
 }
 
-const homeKey = (list) => S.settings.language + list.map((x) => `${x.id}|${x.art.cover || ''}|${x.favorite ? 1 : 0}|${S.running.includes(x.id) ? 1 : 0}`).join(',');
+const homeKey = (list) => S.settings.language + list.map((x) => `${x.id}|${x.art.thumb || ''}|${x.art.logo || ''}|${x.favorite ? 1 : 0}|${S.running.includes(x.id) ? 1 : 0}`).join(',');
 
 function renderHome() {
   const el = $('#page-home');
@@ -326,7 +320,7 @@ function renderHome() {
     <div class="hero" key="${esc(g.id)}">${heroHTML(g)}</div>
     <div class="row-wrap">
       <div class="row-label">${t('home.myGames')} · ${list.length}</div>
-      <div class="row" id="home-row">${list.map((x) => coverButton(x, g.id)).join('')}</div>
+      <div class="row strip" id="home-row">${list.map((x) => gameTab(x, g.id)).join('')}</div>
     </div>
     <button class="row-arrow" data-act="row-next">${icon('chevronRight', 18)}</button>`;
   const row = $('#home-row');
@@ -341,7 +335,7 @@ function renderHome() {
 // Fait glisser la rangée pour garder le jeu choisi bien visible
 function centerSelected(smooth = true) {
   const row = $('#home-row');
-  const sel = row?.querySelector('.cover.selected');
+  const sel = row?.querySelector('.tab.selected');
   if (!sel) return;
   const left = sel.offsetLeft - row.offsetLeft;
   const view = row.scrollLeft;
@@ -355,7 +349,7 @@ function updateHome(animate = true, force = false) {
   const g = selected();
   if (!g) return;
   S.selectedId = g.id;
-  for (const c of document.querySelectorAll('#home-row .cover')) c.classList.toggle('selected', c.dataset.select === g.id);
+  for (const c of document.querySelectorAll('#home-row .tab')) c.classList.toggle('selected', c.dataset.select === g.id);
   const hero = $('#page-home .hero');
   if (hero && (force || hero.getAttribute('key') !== g.id)) {
     hero.setAttribute('key', g.id);
@@ -425,7 +419,7 @@ function renderLibrary() {
         ? `<div class="lib-grid">${list
             .map(
               (g) => `<div class="lib-item">
-          <button class="cover tilt" data-lib-open="${esc(g.id)}" title="${esc(g.name)}">${coverImg(g)}<span class="shine"></span>
+          <button class="tile" data-lib-open="${esc(g.id)}" title="${esc(g.name)}">${artBg(g)}<span class="tab-shade"></span>${artLogo(g, 'tile-logo')}
             ${S.running.includes(g.id) ? `<span class="live">${t('home.live')}</span>` : ''}
             <span class="hover-play"><span>${icon('play', 20)}</span></span></button>
           <div class="meta"><div class="n">${esc(g.name)}</div>
@@ -874,7 +868,6 @@ function gameMenu(id, anchor) {
     <button data-gm="rename">${icon('edit', 16)} ${t('gm.rename')}</button>
     ${g.canOpenFolder ? `<button data-gm="folder">${icon('folder', 16)} ${t('gm.folder')}</button>` : ''}
     <hr>
-    <button data-gm="cover">${icon('image', 16)} ${t('gm.cover')}</button>
     <button data-gm="hero">${icon('video', 16)} ${t('gm.hero')}</button>
     <button data-gm="logo">${icon('sparkles', 16)} ${t('gm.logo')}</button>
     <button data-gm="reset">${icon('refresh', 16)} ${t('gm.reset')}</button>
@@ -1113,7 +1106,7 @@ document.addEventListener('click', async (e) => {
     if (!g) return;
     if (d.gm === 'rename') return renameDialog(g);
     if (d.gm === 'folder') return api['games:openFolder'](g.id);
-    if (['cover', 'hero', 'logo'].includes(d.gm)) {
+    if (['hero', 'logo'].includes(d.gm)) {
       const list = await api['games:pickImage'](g.id, d.gm);
       if (list) {
         bgCurrent = null;

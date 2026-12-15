@@ -238,8 +238,9 @@ function readEpicCatalog() {
       map[`${it.namespace}:${it.id}`] = {
         title: it.title,
         cover: imgs.DieselGameBoxTall || imgs.OfferImageTall,
-        hero: imgs.DieselGameBox || imgs.OfferImageWide || imgs.DieselStoreFrontWide,
-        logo: imgs.DieselGameBoxLogo,
+        // Visuel horizontal 16:9 en priorité (2560x1440 sur le catalogue Epic)
+        hero: imgs.DieselStoreFrontWide || imgs.OfferImageWide || imgs.DieselGameBox,
+        logo: imgs.DieselGameBoxLogo || imgs.ProductLogo,
         description: it.description,
       };
     }

@@ -1,7 +1,7 @@
 // Cache local des images de jeux (jaquettes, fonds, logos).
 // Les images sont servies par le protocole myrix-img:// : la première fois elles sont
 // téléchargées et gardées sur le disque, ensuite elles s'affichent sans réseau.
-const { app, net, protocol } = require('electron');
+const { app, net, protocol, nativeImage } = require('electron');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -60,10 +60,26 @@ function init() {
   dir = path.join(app.getPath('userData'), 'images');
   fs.mkdirSync(dir, { recursive: true });
   protocol.handle(SCHEME, async (req) => {
-    const u = new URL(req.url).searchParams.get('u');
-    if (!u || !/^https:\/\//.test(u)) return new Response(null, { status: 400 });
-    const file = await download(u);
-    if (!file) return new Response(null, { status: 404 });
+    const q = new URL(req.url).searchParams;
+    const u = q.get('u');
+    const w = Number(q.get('w')) || 0;
+    // Fichiers du PC : seulement des images, et seulement en vignette
+    const okFile = /^file:\/\//.test(u || '') && w && /\.(jpe?g|png|webp)$/i.test(u);
+    if (!u || !(/^https:\/\//.test(u) || okFile)) return new Response(null, { status: 400 });
+    const file = u.startsWith('file:') ? decodeURIComponent(new URL(u).pathname).replace(/^\/([A-Za-z]:)/, '$1') : await download(u);
+    if (!file || !fs.existsSync(file)) return new Response(null, { status: 404 });
+    // Version réduite pour les vignettes (moins de mémoire, défilement fluide)
+    if (w) {
+      const thumb = path.join(dir, `${keyOf(u)}_w${w}.jpg`);
+      if (!fs.existsSync(thumb)) {
+        const img = nativeImage.createFromBuffer(await fs.promises.readFile(file));
+        if (img.isEmpty()) return new Response(await fs.promises.readFile(file));
+        const size = img.getSize();
+        const out = size.width > w ? img.resize({ width: w, quality: 'best' }) : img;
+        await fs.promises.writeFile(thumb, out.toJPEG(88));
+      }
+      return new Response(await fs.promises.readFile(thumb), { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=31536000' } });
+    }
     const buf = await fs.promises.readFile(file);
     return new Response(buf, { headers: { 'Content-Type': mime(buf), 'Cache-Control': 'max-age=31536000' } });
   });
@@ -79,6 +95,8 @@ function mime(b) {
 
 // Adresse locale à donner à l'interface
 const local = (url) => (url && /^https:\/\//.test(url) ? `${SCHEME}://img/?u=${encodeURIComponent(url)}` : url);
+// Vignette d'une image (https ou fichier du PC) à la largeur voulue
+const thumbOf = (url, w) => (url ? `${SCHEME}://img/?u=${encodeURIComponent(url.startsWith(SCHEME) ? new URL(url).searchParams.get('u') : url)}&w=${w}` : url);
 
 // Premier lien de la liste qui donne vraiment une image
 async function firstWorking(urls) {
@@ -86,4 +104,4 @@ async function firstWorking(urls) {
   return null;
 }
 
-module.exports = { registerScheme, init, local, download, firstWorking };
+module.exports = { registerScheme, init, local, thumbOf, download, firstWorking };

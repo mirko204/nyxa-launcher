@@ -25,8 +25,12 @@ const baseName = (s) => {
   return k;
 };
 
+// Jeux retirés de la recherche Steam mais dont la page (et les images officielles) existent toujours
+const KNOWN_STEAM = { 'rocket league': 252950 };
+
 async function findSteamApp(name, cache) {
   const key = simplify(name);
+  if (KNOWN_STEAM[key]) return { id: KNOWN_STEAM[key], exact: true };
   const ck = `steamapp:${key}`;
   if (ck in cache) return cache[ck];
   try {
@@ -74,7 +78,7 @@ async function steamArtBatch(appids, cache) {
         cache[`assets:${it.id}`] = {
           cover: [f(a.library_capsule_2x), f(a.library_capsule)].filter(Boolean),
           hero: [f(a.library_hero_2x), f(a.library_hero)].filter(Boolean),
-          wide: [f(a.header_2x), f(a.header), f(a.main_capsule_2x)].filter(Boolean),
+          wide: [f(a.raw_page_background), f(a.page_background)].filter(Boolean),
           t: Date.now(),
         };
       }
@@ -88,7 +92,7 @@ async function steamArtBatch(appids, cache) {
       cover: [...a.cover, `${base}/library_600x900_2x.jpg`, `${old}/library_600x900_2x.jpg`, `${old}/library_600x900.jpg`],
       hero: [...a.hero, `${base}/library_hero_2x.jpg`, `${old}/library_hero.jpg`],
       logo: [`${base}/logo_2x.png`, `${base}/logo.png`, `${old}/logo.png`],
-      wide: [...a.wide, `${old}/header.jpg`],
+      wide: [...a.wide, `${old}/page_bg_raw.jpg`],
     };
   }
   return out;
@@ -117,4 +121,17 @@ async function wikiLogo(name, cache) {
   return (cache[ck] = logo);
 }
 
-module.exports = { simplify, baseName, findSteamApp, getDescription, steamArtBatch, twitchCovers, wikiLogo };
+// Jeux Riot (absents de Steam) : visuels officiels publiés par Riot Games sur leurs sites
+const RIOT_ART = {
+  valorant: {
+    hero: ['https://cmsassets.rgpub.io/sanity/images/dsfx7636/news_live/d8fcad9aadf1d5eec09cbdf47bced1948ba4ec95-3072x1728.png'],
+    logo: ['https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fc/Valorant_logo_-_pink_color_version.svg/960px-Valorant_logo_-_pink_color_version.svg.png'],
+  },
+  'league of legends': {
+    hero: ['https://cmsassets.rgpub.io/sanity/images/dsfx7636/news_live/751f022d38016d2b0775e1114e775e86f66ad998-1920x1080.jpg'],
+    logo: ['https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/League_of_Legends_2019_vector.svg/960px-League_of_Legends_2019_vector.svg.png'],
+  },
+};
+const officialArt = (name) => RIOT_ART[simplify(name)] || {};
+
+module.exports = { officialArt, simplify, baseName, findSteamApp, getDescription, steamArtBatch, twitchCovers, wikiLogo };
