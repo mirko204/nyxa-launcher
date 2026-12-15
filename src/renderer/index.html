@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data: https:; media-src 'self' file: blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'" />
+    <title>Nyxa</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="page-home">
+    <div id="bg"><div class="bg-layer" id="bg-a"></div><div class="bg-layer" id="bg-b"></div><div id="bg-shade"></div></div>
+
+    <header id="titlebar">
+      <div class="brand"><img src="../../assets/logo.svg" alt="Nyxa" /></div>
+
+      <nav class="nav-pill" id="nav"></nav>
+
+      <div class="top-right">
+        <div class="rec-chip no-drag" id="rec-chip"><i></i><span id="rec-time">00:00</span></div>
+        <button class="round-btn" id="search-btn"></button>
+        <button class="round-btn" id="notif-btn"></button>
+        <button class="avatar" id="avatar-btn"></button>
+        <div class="win-ctrls">
+          <button id="win-min"></button>
+          <button id="win-max"></button>
+          <button id="win-close" class="close"></button>
+        </div>
+      </div>
+    </header>
+
+    <main id="app">
+      <section class="page" id="page-home"></section>
+      <section class="page" id="page-library"></section>
+      <section class="page" id="page-captures"></section>
+      <section class="page" id="page-settings"></section>
+    </main>
+
+    <div id="layer"></div>
+    <div id="toasts"></div>
+
+    <script src="icons.js"></script>
+    <script src="i18n.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

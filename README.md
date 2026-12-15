@@ -1,0 +1,76 @@
+# Nyxa
+
+Un launcher de jeux PC pour Windows : tous tes jeux au même endroit, ton temps de jeu et tes captures.
+
+![Accueil](docs/accueil.jpg)
+
+## Ce que fait Nyxa
+
+- **Accueil** : la grande image du jeu sélectionné (elle bouge doucement), son logo, ton temps de jeu, le bouton Jouer et la rangée de jaquettes en bas. Les flèches du clavier changent de jeu, Entrée le lance.
+- **Bibliothèque** : tous tes jeux en grille, avec un filtre par plateforme, une recherche et un tri.
+- **Captures** : tes clips et captures d'écran. F8 prend une capture d'écran, F9 démarre ou arrête un enregistrement, même en plein jeu. Les clips de la Xbox Game Bar et de NVIDIA apparaissent aussi.
+- **Paramètres** (la roue dentée) :
+  - **Activité** : temps de jeu du jour, de la semaine, du mois et au total, avec un graphique par jeu.
+  - **Performance** : processeur et mémoire en direct.
+  - **Captures** : raccourcis, bulle affichée par-dessus le jeu, dossiers surveillés.
+  - **Apparence** : couleur d'accent, fond, flou, assombrissement, photo de profil.
+  - **Système** : langue (français ou anglais), tri, lancement au démarrage de Windows.
+- **Notifications** en haut à droite, et **Ctrl+K** pour chercher un jeu.
+
+Jeux détectés tout seuls : Steam, Epic Games, Riot Games (VALORANT, League of Legends…), Ubisoft Connect, GOG, Battle.net, EA et Rockstar. Tu peux aussi ajouter n'importe quel jeu à la main.
+
+![Bibliothèque](docs/bibliotheque.jpg)
+![Activité](docs/activite.jpg)
+
+## L'installer (le plus simple)
+
+1. Va dans l'onglet **Releases** du dépôt sur GitHub et télécharge `Nyxa-Setup-x.x.x.exe`.
+2. Lance le fichier. Windows peut afficher « Windows a protégé votre ordinateur » parce que l'application n'est pas signée : clique sur **Informations complémentaires** puis **Exécuter quand même**.
+3. Suis l'installation. Nyxa apparaît sur ton bureau et dans le menu Démarrer.
+
+## Le lancer depuis le code
+
+À faire une seule fois :
+
+1. Installe **Node.js** (version LTS) depuis [nodejs.org](https://nodejs.org).
+2. Installe **Git** depuis [git-scm.com](https://git-scm.com).
+
+Ensuite, dans PowerShell :
+
+```powershell
+git clone https://github.com/mirko204/nyxa-launcher.git
+cd nyxa-launcher
+npm install
+npm start
+```
+
+Pour fabriquer toi-même l'installateur `.exe` :
+
+```powershell
+npm run dist
+```
+
+Le fichier arrive dans le dossier `dist`.
+
+GitHub le fabrique aussi tout seul : à chaque changement sur `main`, l'onglet **Actions** produit l'installateur. Pour publier une nouvelle version dans Releases, change `version` dans `package.json` puis :
+
+```powershell
+git tag v0.2.0
+git push --tags
+```
+
+## Astuces
+
+- **Images de VALORANT, Fortnite et des autres jeux hors Steam** : les jeux Steam ont leurs images toutes seules. Pour les autres, crée une clé gratuite sur [SteamGridDB](https://www.steamgriddb.com/profile/preferences/api) et colle-la dans Paramètres > Système. Tu peux aussi choisir tes propres images avec le bouton « … » à côté de Jouer (jaquette, fond, logo). Le fond peut être une vidéo `.mp4` pour un accueil animé.
+- **Temps de jeu** : Nyxa regarde toutes les 15 secondes quel jeu tourne. Pour que ça compte, laisse Nyxa ouvert (la croix le cache dans la zone de notification, à côté de l'horloge). Pour Steam, Nyxa reprend aussi le temps de jeu déjà enregistré par Steam.
+- **Changer le nom de l'application** : remplace `Nyxa` dans `package.json` (`productName` et `build.productName`), dans `src/main/main.js` (`APP_NAME`) et dans `src/renderer/i18n.js`. Le logo est `assets/logo.svg`, l'icône est `assets/icon.png`.
+
+## Où sont les fichiers
+
+| Dossier | Contenu |
+| --- | --- |
+| `src/main` | La partie « Windows » : détection des jeux, lancement, temps de jeu, captures |
+| `src/renderer` | L'interface : `index.html`, `styles.css`, `app.js`, les textes dans `i18n.js` |
+| `assets` | Logo, icône et polices (Unbounded et Inter, licence OFL) |
+
+Tes réglages et ton temps de jeu sont enregistrés dans `%APPDATA%\Nyxa\nyxa-data.json`.

@@ -1,0 +1,542 @@
+const { app, BrowserWindow, ipcMain, shell, dialog, Tray, Menu, nativeImage, globalShortcut, desktopCapturer, session, screen, Notification } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const { spawn } = require('child_process');
+const { pathToFileURL } = require('url');
+
+const store = require('./store');
+const { detectAll } = require('./detect');
+const { Tracker } = require('./tracker');
+const captures = require('./captures');
+const art = require('./art');
+
+const APP_NAME = 'Nyxa';
+const ROOT = path.join(__dirname, '..', '..');
+const ICON = path.join(ROOT, 'assets', 'icon.png');
+
+app.setName(APP_NAME);
+if (process.platform === 'win32') app.setAppUserModelId('com.mirko.nyxa');
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => showWindow());
+}
+
+const data = store.load();
+if (data.settings.disableGpu) app.disableHardwareAcceleration();
+
+let win = null;
+let tray = null;
+let quitting = false;
+let games = [];
+let tracker = null;
+
+/* ---------------- Fenêtre ---------------- */
+
+function createWindow() {
+  const startHidden = process.argv.includes('--hidden') || data.settings.startMinimized;
+  win = new BrowserWindow({
+    width: 1400,
+    height: 860,
+    minWidth: 1100,
+    minHeight: 680,
+    frame: false,
+    show: false,
+    backgroundColor: '#0b0714',
+    icon: ICON,
+    title: APP_NAME,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false,
+    },
+  });
+  win.loadFile(path.join(ROOT, 'src', 'renderer', 'index.html'));
+  win.once('ready-to-show', () => {
+    if (!startHidden) win.show();
+  });
+  win.on('maximize', () => send('win:maximized', true));
+  win.on('unmaximize', () => send('win:maximized', false));
+  win.on('close', (e) => {
+    if (!quitting && data.settings.closeToTray) {
+      e.preventDefault();
+      win.hide();
+    }
+  });
+  // Les liens externes s'ouvrent dans le navigateur, pas dans le launcher
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+}
+
+function showWindow() {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+function send(channel, payload) {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+}
+
+function createTray() {
+  const img = nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 });
+  tray = new Tray(img);
+  tray.setToolTip(APP_NAME);
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: `Ouvrir ${APP_NAME}`, click: showWindow },
+      { type: 'separator' },
+      {
+        label: 'Quitter',
+        click: () => {
+          quitting = true;
+          app.quit();
+        },
+      },
+    ])
+  );
+  tray.on('click', showWindow);
+}
+
+/* ---------------- Notifications ---------------- */
+
+function notify(title, body, { system = false } = {}) {
+  const n = { id: Date.now() + Math.random(), title, body, time: Date.now(), read: false };
+  data.notifications.unshift(n);
+  data.notifications = data.notifications.slice(0, 60);
+  store.save();
+  send('notify', n);
+  if (system && Notification.isSupported() && (!win || !win.isFocused())) {
+    new Notification({ title, body, icon: ICON, silent: true }).show();
+  }
+}
+
+// Petite bulle affichée par-dessus le jeu (capture prise, enregistrement…)
+let toastWin = null;
+function overlayToast(text) {
+  const pos = data.settings.captureNotify;
+  if (pos === 'off') return;
+  const { workArea } = screen.getPrimaryDisplay();
+  const w = 320;
+  const h = 64;
+  const m = 24;
+  const x = pos.includes('left') ? workArea.x + m : workArea.x + workArea.width - w - m;
+  const y = pos.includes('bottom') ? workArea.y + workArea.height - h - m : workArea.y + m;
+  if (toastWin && !toastWin.isDestroyed()) toastWin.close();
+  toastWin = new BrowserWindow({
+    width: w,
+    height: h,
+    x,
+    y,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    focusable: false,
+    resizable: false,
+    show: false,
+    webPreferences: { contextIsolation: true },
+  });
+  toastWin.setAlwaysOnTop(true, 'screen-saver');
+  toastWin.setIgnoreMouseEvents(true);
+  const accent = data.settings.accent;
+  const safe = String(text).replace(/[<>&]/g, '');
+  const html = `<html><body style="margin:0;font-family:Segoe UI,sans-serif;background:transparent">
+    <div style="margin:4px;height:56px;border-radius:16px;background:rgba(14,10,24,.88);border:1px solid rgba(255,255,255,.12);
+    display:flex;align-items:center;gap:12px;padding:0 16px;color:#fff;font-size:14px;font-weight:600;box-sizing:border-box">
+    <span style="width:10px;height:10px;border-radius:50%;background:${accent};box-shadow:0 0 12px ${accent}"></span>${safe}</div></body></html>`;
+  toastWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+  toastWin.once('ready-to-show', () => toastWin.showInactive());
+  const t = toastWin;
+  setTimeout(() => !t.isDestroyed() && t.close(), 2600);
+}
+
+/* ---------------- Jeux ---------------- */
+
+const fileUrl = (p) => (p && !/^(https?|file|data):/.test(p) ? pathToFileURL(p).href : p);
+
+function publicGame(g) {
+  const o = data.overrides[g.id] || {};
+  const a = { ...g.art };
+  for (const k of ['cover', 'hero', 'logo']) if (o[k]) a[k] = o[k];
+  for (const k of Object.keys(a)) a[k] = fileUrl(a[k]);
+  const ownMs = data.sessions.filter((s) => s.gameId === g.id).reduce((t, s) => t + (s.end - s.start), 0);
+  const lastOwn = data.sessions.filter((s) => s.gameId === g.id).reduce((t, s) => Math.max(t, s.end), 0);
+  return {
+    id: g.id,
+    platform: g.platform,
+    name: o.name || g.name,
+    sizeBytes: g.sizeBytes,
+    steamAppId: g.steamAppId || g.artAppId || null,
+    // Steam compte déjà le temps de jeu : on prend le plus grand des deux pour ne pas compter deux fois
+    playMs: Math.max(ownMs, (g.importedMinutes || 0) * 60000),
+    lastPlayed: Math.max(g.lastPlayed || 0, lastOwn),
+    favorite: !!o.favorite,
+    hidden: !!o.hidden,
+    art: a,
+    canOpenFolder: !!g.installDir,
+  };
+}
+
+const gameList = () => games.map(publicGame);
+
+async function scanGames() {
+  games = await detectAll(data.customGames);
+  // Mode démo pour tester l'interface sans Windows : NYXA_DEMO=chemin/vers/demo.js
+  if (process.env.NYXA_DEMO) games = require(process.env.NYXA_DEMO)(data);
+  enrichArt(); // en arrière-plan
+  return gameList();
+}
+
+// Images pour Epic, Riot, etc. : on essaie de retrouver le jeu sur Steam
+async function enrichArt() {
+  let changed = false;
+  const key = data.settings.steamGridDbKey;
+  for (const g of games) {
+    if (g.platform === 'steam' || g.art.cover) continue;
+    const id = await art.findSteamApp(g.name, data.artCache);
+    if (id) {
+      g.artAppId = id;
+      g.art = art.steamArt(id);
+      changed = true;
+    } else if (key) {
+      const a = await art.steamGridDbArt(g.name, key, data.artCache);
+      if (a) {
+        g.art = a;
+        changed = true;
+      }
+    }
+  }
+  if (changed) {
+    store.save();
+    send('games:updated', gameList());
+  }
+}
+
+function launchGame(id) {
+  const g = games.find((x) => x.id === id);
+  if (!g) return false;
+  const l = g.launch;
+  if (l.type === 'url') {
+    shell.openExternal(l.url + (data.settings.silentLaunch && l.silentParam ? l.silentParam : ''));
+  } else {
+    const child = spawn(l.path, l.args || [], { cwd: l.cwd || path.dirname(l.path), detached: true, stdio: 'ignore' });
+    child.on('error', (e) => notify('Lancement impossible', `${g.name} : ${e.message}`));
+    child.unref();
+  }
+  notify('Lancement', `${publicGame(g).name} démarre…`);
+  if (data.settings.minimizeOnLaunch && win) setTimeout(() => win.minimize(), 1500);
+  setTimeout(() => tracker?.tick(), 8000);
+  return true;
+}
+
+/* ---------------- Captures ---------------- */
+
+function gameRunningName() {
+  const id = tracker?.runningIds()[0];
+  const g = id && games.find((x) => x.id === id);
+  return g ? publicGame(g).name : 'Bureau';
+}
+
+const fileSafe = (s) => s.replace(/[\\/:*?"<>|]+/g, '').trim() || 'Capture';
+const stamp = () => new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
+
+async function takeScreenshot() {
+  const d = screen.getPrimaryDisplay();
+  const size = { width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor) };
+  const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
+  const src = sources.find((s) => s.display_id === String(d.id)) || sources[0];
+  if (!src) return null;
+  const dir = captures.nyxaFolders().image;
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${fileSafe(gameRunningName())}_${stamp()}.png`);
+  fs.writeFileSync(file, src.thumbnail.toPNG());
+  overlayToast('Capture d’écran enregistrée');
+  notify('Capture d’écran', path.basename(file));
+  send('captures:changed');
+  return file;
+}
+
+function registerShortcuts() {
+  globalShortcut.unregisterAll();
+  const { screenshotKey, recordKey } = data.settings;
+  try {
+    if (screenshotKey) globalShortcut.register(screenshotKey, () => takeScreenshot());
+  } catch {}
+  try {
+    if (recordKey) globalShortcut.register(recordKey, () => send('record:toggle'));
+  } catch {}
+}
+
+/* ---------------- Stats système ---------------- */
+
+let lastCpu = os.cpus();
+function systemStats() {
+  const now = os.cpus();
+  let idle = 0;
+  let total = 0;
+  now.forEach((c, i) => {
+    const p = lastCpu[i]?.times || c.times;
+    const t = (x) => Object.values(x).reduce((a, b) => a + b, 0);
+    idle += c.times.idle - p.idle;
+    total += t(c.times) - t(p);
+  });
+  lastCpu = now;
+  const mem = process.getSystemMemoryInfo();
+  return {
+    cpu: total ? Math.round(100 - (idle / total) * 100) : 0,
+    cpuName: now[0]?.model?.trim(),
+    cores: now.length,
+    ramUsed: (mem.total - mem.free) * 1024,
+    ramTotal: mem.total * 1024,
+    uptime: os.uptime(),
+  };
+}
+
+/* ---------------- Réglages ---------------- */
+
+function applySettings(prev = {}) {
+  const s = data.settings;
+  if (app.isPackaged && prev.openAtLogin !== s.openAtLogin) {
+    app.setLoginItemSettings({ openAtLogin: s.openAtLogin, args: ['--hidden'] });
+  }
+  if (prev.pollSeconds !== s.pollSeconds) tracker?.start(s.pollSeconds);
+  if (s.steamGridDbKey && prev.steamGridDbKey !== s.steamGridDbKey && prev.steamGridDbKey !== undefined) enrichArt();
+  if (prev.screenshotKey !== s.screenshotKey || prev.recordKey !== s.recordKey) registerShortcuts();
+}
+
+/* ---------------- IPC ---------------- */
+
+function ipc() {
+  const h = (ch, fn) => ipcMain.handle(ch, (_e, ...args) => fn(...args));
+
+  h('state:get', () => ({
+    settings: data.settings,
+    profile: data.profile,
+    sessions: data.sessions,
+    notifications: data.notifications,
+    games: gameList(),
+    running: tracker?.runningIds() || [],
+    version: app.getVersion(),
+    platform: process.platform,
+    captureDefaults: captures.defaultFolders(),
+  }));
+
+  h('games:scan', scanGames);
+  h('games:launch', launchGame);
+  h('games:override', (id, patch) => {
+    data.overrides[id] = { ...(data.overrides[id] || {}), ...patch };
+    store.save();
+    return gameList();
+  });
+  h('games:pickImage', async (id, kind) => {
+    const r = await dialog.showOpenDialog(win, {
+      title: 'Choisir une image',
+      properties: ['openFile'],
+      filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif'] }, { name: 'Vidéos', extensions: ['mp4', 'webm'] }],
+    });
+    if (r.canceled || !r.filePaths[0]) return null;
+    data.overrides[id] = { ...(data.overrides[id] || {}), [kind]: r.filePaths[0] };
+    store.save();
+    return gameList();
+  });
+  h('games:resetImages', (id) => {
+    const o = data.overrides[id] || {};
+    delete o.cover;
+    delete o.hero;
+    delete o.logo;
+    store.save();
+    return gameList();
+  });
+  h('games:addCustom', async () => {
+    const r = await dialog.showOpenDialog(win, {
+      title: 'Ajouter un jeu',
+      properties: ['openFile'],
+      filters: [{ name: 'Programmes', extensions: ['exe', 'lnk', 'url', 'bat'] }],
+    });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const p = r.filePaths[0];
+    data.customGames.push({
+      id: `custom:${Date.now()}`,
+      name: path.basename(p, path.extname(p)),
+      launch: { type: 'exe', path: p, args: [], cwd: path.dirname(p) },
+    });
+    store.save();
+    return scanGames();
+  });
+  h('games:removeCustom', (id) => {
+    data.customGames = data.customGames.filter((g) => g.id !== id);
+    store.save();
+    return scanGames();
+  });
+  h('games:openFolder', (id) => {
+    const g = games.find((x) => x.id === id);
+    if (g?.installDir) shell.openPath(g.installDir);
+  });
+  h('games:description', async (id, lang) => {
+    const g = games.find((x) => x.id === id);
+    const appid = g?.steamAppId || g?.artAppId;
+    if (!appid) return null;
+    const d = await art.getDescription(appid, lang, data.descCache);
+    store.save();
+    return d;
+  });
+
+  h('settings:set', (patch) => {
+    const prev = { ...data.settings };
+    Object.assign(data.settings, patch);
+    store.save();
+    applySettings(prev);
+    return data.settings;
+  });
+  h('profile:set', (patch) => {
+    Object.assign(data.profile, patch);
+    store.save();
+    return data.profile;
+  });
+  h('profile:pickAvatar', async () => {
+    const r = await dialog.showOpenDialog(win, {
+      title: 'Photo de profil',
+      properties: ['openFile'],
+      filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif'] }],
+    });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const img = nativeImage.createFromPath(r.filePaths[0]).resize({ width: 160 });
+    data.profile.avatar = img.toDataURL();
+    store.save();
+    return data.profile;
+  });
+  h('settings:pickBackground', async () => {
+    const r = await dialog.showOpenDialog(win, {
+      title: 'Image de fond',
+      properties: ['openFile'],
+      filters: [{ name: 'Images et vidéos', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'mp4', 'webm'] }],
+    });
+    if (r.canceled || !r.filePaths[0]) return null;
+    data.settings.customBackground = fileUrl(r.filePaths[0]);
+    data.settings.background = 'custom';
+    store.save();
+    return data.settings;
+  });
+
+  h('notifications:read', () => {
+    data.notifications.forEach((n) => (n.read = true));
+    store.save();
+  });
+  h('notifications:clear', () => {
+    data.notifications = [];
+    store.save();
+  });
+
+  h('captures:list', () => {
+    const r = captures.scan(data.settings.captureFolders);
+    return { folders: r.folders, items: r.items.map((i) => ({ ...i, url: fileUrl(i.path) })) };
+  });
+  h('captures:open', (p) => shell.openPath(p));
+  h('captures:reveal', (p) => shell.showItemInFolder(p));
+  h('captures:trash', async (p) => {
+    await shell.trashItem(p);
+    return true;
+  });
+  h('captures:openFolder', () => {
+    const d = captures.nyxaFolders().video;
+    fs.mkdirSync(d, { recursive: true });
+    shell.openPath(d);
+  });
+  h('captures:addFolder', async () => {
+    const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return data.settings;
+    data.settings.captureFolders = [...new Set([...data.settings.captureFolders, r.filePaths[0]])];
+    store.save();
+    return data.settings;
+  });
+  h('captures:removeFolder', (p) => {
+    data.settings.captureFolders = data.settings.captureFolders.filter((f) => f !== p);
+    store.save();
+    return data.settings;
+  });
+  h('captures:screenshot', () => takeScreenshot());
+  h('captures:recordState', (on) => {
+    overlayToast(on ? 'Enregistrement démarré' : 'Enregistrement terminé');
+  });
+  h('captures:saveRecording', (buf) => {
+    const dir = captures.nyxaFolders().video;
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `${fileSafe(gameRunningName())}_${stamp()}.webm`);
+    fs.writeFileSync(file, Buffer.from(buf));
+    notify('Clip enregistré', path.basename(file));
+    send('captures:changed');
+    return file;
+  });
+
+  h('sys:stats', systemStats);
+
+  h('win:minimize', () => win.minimize());
+  h('win:maximize', () => (win.isMaximized() ? win.unmaximize() : win.maximize()));
+  h('win:close', () => win.close());
+  h('win:quit', () => {
+    quitting = true;
+    app.quit();
+  });
+  h('app:openExternal', (url) => /^https?:/.test(url) && shell.openExternal(url));
+}
+
+/* ---------------- Démarrage ---------------- */
+
+app.whenReady().then(async () => {
+  // Enregistrement de l'écran : on donne l'écran principal + le son du PC
+  session.defaultSession.setDisplayMediaRequestHandler(async (_req, cb) => {
+    const sources = await desktopCapturer.getSources({ types: ['screen'] });
+    cb({ video: sources[0], audio: process.platform === 'win32' ? 'loopback' : undefined });
+  });
+
+  ipc();
+  createWindow();
+  createTray();
+
+  tracker = new Tracker({
+    getGames: () => games,
+    store,
+    onStart: (id) => {
+      const g = games.find((x) => x.id === id);
+      send('state:running', tracker.runningIds());
+      if (g) notify('En jeu', `${publicGame(g).name} est lancé`);
+    },
+    onStop: (id, ms) => {
+      const g = games.find((x) => x.id === id);
+      send('state:running', tracker.runningIds());
+      send('games:updated', gameList());
+      if (g) {
+        const m = Math.round(ms / 60000);
+        const txt = m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`;
+        notify('Session terminée', `${publicGame(g).name} · ${txt}`, { system: true });
+      }
+    },
+  });
+
+  await scanGames();
+  if (!data.welcomed) {
+    data.welcomed = true;
+    notify('Bienvenue', `${games.length} jeu${games.length > 1 ? 'x' : ''} détecté${games.length > 1 ? 's' : ''} sur ton PC`);
+  }
+  send('games:updated', gameList());
+  tracker.start(data.settings.pollSeconds);
+  registerShortcuts();
+  applySettings({ pollSeconds: data.settings.pollSeconds, screenshotKey: data.settings.screenshotKey, recordKey: data.settings.recordKey });
+});
+
+app.on('before-quit', () => {
+  quitting = true;
+  tracker?.stop();
+  store.flush();
+});
+app.on('will-quit', () => globalShortcut.unregisterAll());
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin' && quitting) app.quit();
+});
