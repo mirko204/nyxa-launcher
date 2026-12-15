@@ -3,3 +3,12 @@
 !macro preInit
   WriteRegExpandStr HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation "$LOCALAPPDATA\Programs\Myrix"
 !macroend
+
+; Si l'ancienne version n'a pas pu être retirée en entier (fichier encore
+; ouvert), on installe quand même la nouvelle par-dessus au lieu d'abandonner.
+!macro customUnInstallCheck
+  ClearErrors
+!macroend
+!macro customUnInstallCheckCurrentUser
+  ClearErrors
+!macroend
