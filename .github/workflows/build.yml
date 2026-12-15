@@ -54,7 +54,20 @@ jobs:
             }
             Start-Sleep 1
           }
-          if (-not (Test-Path "$dir\Myrix.exe")) { throw "Myrix.exe absent après la mise à jour" }
+          if (-not (Test-Path "$dir\Myrix.exe")) {
+            Write-Host "--- Diagnostic ---"
+            Get-ChildItem "$env:LOCALAPPDATA\Programs", "$env:ProgramFiles" -Directory -EA 0 | Where-Object Name -match 'myrix' | ForEach-Object { Write-Host "Dossier : $($_.FullName)"; Get-ChildItem $_.FullName | Select-Object -First 5 Name | Out-String | Write-Host }
+            Get-ChildItem "$env:LOCALAPPDATA\Programs", "$env:ProgramFiles" -Recurse -Filter Myrix.exe -EA 0 -Depth 2 | ForEach-Object { Write-Host "Trouvé : $($_.FullName)" }
+            foreach ($k in 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*') {
+              Get-ItemProperty $k -EA 0 | Where-Object DisplayName -match 'Myrix' | Select-Object PSPath, DisplayName, InstallLocation, UninstallString | Format-List | Out-String | Write-Host
+            }
+            Get-ItemProperty "HKCU:\Software\*" -EA 0 | Where-Object { $_.PSChildName -match '56654c66|myrix' } | Format-List | Out-String | Write-Host
+            Write-Host "Nouvel essai sans --updated :"
+            Run-Setup $new.FullName "/S"
+            Start-Sleep 5
+            Write-Host "Myrix.exe présent : $(Test-Path "$dir\Myrix.exe")"
+            throw "Myrix.exe absent après la mise à jour"
+          }
           $v = (Get-Item "$dir\Myrix.exe").VersionInfo.ProductVersion
           Write-Host "Version installée : $v"
           if ($v -notlike "$((Get-Content package.json | ConvertFrom-Json).version)*") { throw "Mauvaise version installée : $v" }
