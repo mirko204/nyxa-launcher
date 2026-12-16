@@ -85,12 +85,25 @@ static int findSource(){
         Sleep(25);
     }
 }
+static unsigned connectedSlots(){
+    XINPUT_STATE pad{};
+    unsigned mask=0;
+    for(DWORD i=0;i<4;i++)if(XInputGetState(i,&pad)==ERROR_SUCCESS)mask|=1u<<i;
+    return mask;
+}
 int main(int argc,char** argv){
+    if(argc==2 && !strcmp(argv[1],"--wait")){
+        // No virtual target or settings changes while the receiver is asleep.
+        HANDLE pipe=GetStdHandle(STD_INPUT_HANDLE);
+        for(;;){
+            DWORD pending=0;
+            if(!PeekNamedPipe(pipe,nullptr,0,nullptr,&pending,nullptr)||pending)return 2;
+            if(connectedSlots())return 0;
+            Sleep(750);
+        }
+    }
     if(argc==2 && !strcmp(argv[1],"--probe")){
-        XINPUT_STATE pad{};
-        unsigned mask=0;
-        for(DWORD i=0;i<4;i++)if(XInputGetState(i,&pad)==ERROR_SUCCESS)mask|=1u<<i;
-        printf("%u\n",mask);
+        printf("%u\n",connectedSlots());
         return 0;
     }
     if(argc==2 && !strcmp(argv[1],"--test")){

@@ -16,6 +16,7 @@ function padValues() {
 function padOptions() {
   if (scopePad !== 'global' && !S.games.some((g) => g.id === scopePad)) scopePad = 'global';
   const profiles = [['global', 'Tous les jeux'], ...S.games.map((g) => [g.id, g.name])];
+  const values = padValues();
   const choices = [0, 8, 9, 10, 11, 12].map((n) => [n, n ? n + ' bits' : 'Native']);
   return (
     '<div class="wide padHead">' +
@@ -25,9 +26,19 @@ function padOptions() {
       btn('rumble', 'Vibrer', 'gamepad'),
       btn('testReset', 'Effacer', 'refresh'),
     ) +
+    '<div class="padQuick"><div class="padPresets" role="group" aria-label="Résolution des deux sticks">' +
+    choices
+      .map(([bits, label]) => {
+        const active = values.every((v) => v.bits === bits);
+        return `<button type="button" class="hb ${active ? 'white' : ''}" data-h="bothBits:${bits}" aria-pressed="${active}">${label}</button>`;
+      })
+      .join('') +
+    '</div><label>Connexion automatique ' +
+    check('stickAuto') +
+    '</label></div>' +
     row('Manette virtuelle seule · HidHide', check('stickExclusive')) +
     '<div id="pad-state" role="status"></div><div class="keydots"><i></i> Position brute <i></i> Sortie calculée<span id="pressed"></span></div></div>' +
-    padValues()
+    values
       .map((p, i) =>
         card(
           i ? 'Stick droit' : 'Stick gauche',
@@ -55,7 +66,7 @@ function padOptions() {
       'Sortie en jeu',
       '<div id="batteries"></div>' +
         note(
-          'Sélectionne la Xbox virtuelle dans le jeu. En 8 bits, la case blanche indique le niveau actuel et les violettes les niveaux déjà lus. Parcours chaque axe lentement.',
+          'Le choix en haut règle les deux sticks. En mode automatique, HidHide masque la manette physique aux autres applis. Coupe la connexion automatique pour la libérer.',
         ),
       row('Navigation dans Myrix', check('gamepad')) +
         flex(
@@ -63,7 +74,7 @@ function padOptions() {
           sysButtons({ bluetooth: 'Bluetooth', mouse: 'Souris', keyboard: 'Clavier' }),
         ) +
         note(
-          'Laisse les sticks au repos une seconde pour mesurer la dérive. Fais un tour complet du bord pour la circularité.',
+          'En 8 bits, la case blanche indique le niveau actuel et les violettes les niveaux déjà lus. Parcours chaque axe lentement.',
         ),
       true,
     )
@@ -81,7 +92,8 @@ function showLevels(st, i) {
         ? 'Lecture Windows indisponible'
         : st.pending || st.closing
           ? st.phase || 'Connexion…'
-          : (selected ? 2 ** selected + ' niveaux possibles · ' : '') + 'Clique sur « Activer la sortie »');
+          : (selected ? 2 ** selected + ' niveaux possibles · ' : '') +
+            (S.settings.stickAuto ? 'Choisis une résolution' : 'Clique sur « Activer la sortie »'));
     box.classList.toggle('padError', Boolean(st.error || st.unavailable));
     if (box.dataset.key !== message) {
       box.dataset.key = message;
@@ -129,10 +141,10 @@ function padInfo(st) {
   padStatus = st;
   const el = $('#pad-state');
   if (!el) return;
-  const connected = st.active || st.pending || st.closing;
-  const toggle = $('#hub [data-hset="stickExclusive"]');
-  toggle.disabled = Boolean(connected);
-  const single = toggle.checked;
+  const auto = $('#hub [data-hset="stickAuto"]').checked;
+  const single = $('#hub [data-hset="stickExclusive"]');
+  single.disabled = !!(st.active || st.pending || st.closing);
+  single.closest('.hr').hidden = auto;
   const legend = $('#hub .keydots');
   if (legend.dataset.live !== String(!!st.exclusive)) {
     legend.dataset.live = String(!!st.exclusive);
@@ -140,44 +152,53 @@ function padInfo(st) {
       (st.exclusive ? '<i></i> Sortie Windows relue' : '<i></i> Position brute <i></i> Sortie calculée') +
       '<span id="pressed"></span>';
   }
-  const a =
+  const resolutions = st.bits
+    ? [...new Set(st.bits)].map((b) => (b ? b + ' bits' : 'Natif')).join(' / ')
+    : '';
+  const name = gameById(st.game)?.name || 'Profil global';
+  const message =
     st.error ||
     (st.unavailable
       ? 'Lecture Windows indisponible'
       : st.active
-        ? (st.exclusive
-            ? 'Une seule Xbox vérifiée · N° '
-            : 'XInput ' + (st.source + 1) + ' → Xbox virtuelle ') +
-          (st.slot + 1) +
-          ' · ' +
-          (gameById(st.game)?.name || 'Profil global')
+        ? [
+            st.exclusive ? 'Une seule Xbox vérifiée' : 'Xbox virtuelle ' + (st.slot + 1),
+            resolutions,
+            name,
+          ].join(' · ')
         : st.pending || st.closing
           ? st.phase || 'Connexion…'
-          : single
-            ? 'Masque la manette physique aux autres applis jusqu’à la déconnexion.'
-            : 'Les jeux peuvent détecter deux manettes.');
-  const label = st.active
-    ? 'Déconnecter'
-    : st.pending
-      ? 'Annuler'
-      : st.error
-        ? 'Réessayer'
-        : 'Activer la sortie';
-  const key = [a, label, st.hint].join('|');
+          : auto
+            ? 'Choisis une résolution pour connecter la manette.'
+            : single.checked
+              ? 'Manette virtuelle seule avec HidHide'
+              : 'Les jeux peuvent détecter deux manettes.');
+  const action = st.closing
+    ? ''
+    : st.error
+      ? 'Réessayer'
+      : auto
+        ? ''
+        : st.active
+          ? 'Déconnecter'
+          : st.pending
+            ? 'Annuler'
+            : 'Activer la sortie';
+  const key = [message, action, st.hint].join('|');
   if (el.dataset.state !== key) {
     el.dataset.state = key;
     el.classList.toggle('padError', Boolean(st.error || st.unavailable));
+    el.classList.toggle('padVerified', !!st.exclusive && !st.unavailable);
     const help =
       st.reason === 'hideDriver'
         ? btn('padHideDriver', 'Obtenir HidHide', 'external')
         : st.reason === 'driver'
-          ? btn('padDriver', 'Page officielle ViGEmBus', 'external')
+          ? btn('padDriver', 'Obtenir ViGEmBus', 'external')
           : '';
     el.innerHTML =
-      row(a, st.closing ? '' : flex(help, btn('padToggle', label, 'gamepad', !connected))) +
+      row(message, action ? flex(help, btn('padToggle', action, 'gamepad', !st.active && !st.pending)) : '') +
       (st.hint ? note(st.hint) : '');
   }
-
   for (let i = 0; i < 2; i++) showLevels(st, i);
 }
 let padRequest = 0;
@@ -306,7 +327,11 @@ function watchSticks(serial) {
   function poll() {
     const now = performance.now();
     if (busy || document.hidden || !hub.open || ui.serial !== serial) return;
-    if (!padStatus.active && !padStatus.pending && !padStatus.closing && now - lastRead < 600) return;
+    if (
+      (padStatus.waiting || (!padStatus.active && !padStatus.pending && !padStatus.closing)) &&
+      now - lastRead < 500
+    )
+      return;
     busy = true;
     lastRead = now;
     safe(padUpdate)().finally(() => {
@@ -336,15 +361,29 @@ async function editPad(k, i, v) {
     return;
   }
   const all = { ...S.settings.stickProfiles };
+  const scope = scopePad;
   if (k === 'padReset') {
     if (scopePad === 'global') all.global = [0, 1].map(() => ({ zone: 0, bits: 0, curve: 1 }));
     else delete all[scopePad];
+  } else if (k === 'bothBits') {
+    all[scope] = controls.selectBits(S.settings, scope, +v);
   } else {
     const values = padValues();
     values[i][{ padBits: 'bits', padZone: 'zone', padCurve: 'curve' }[k]] = +v;
     all[scopePad] = values;
   }
   await setSetting({ stickProfiles: all });
+  if (scope !== scopePad || !hub.open || ui.tab !== 'pad') return;
+  const chosen = padValues();
+  for (const button of $$('#hub .padPresets button')) {
+    const active = chosen.every((stick) => stick.bits === Number(button.dataset.h.split(':')[1]));
+    button.classList.toggle('white', active);
+    button.setAttribute('aria-pressed', String(active));
+  }
+  if (k === 'bothBits')
+    chosen.forEach((value, i) => {
+      $(`#hub [data-hset="padBits:${i}"]`).value = String(value.bits);
+    });
   newTest();
   if (k === 'padReset') openHub('pad');
   else await padUpdate();

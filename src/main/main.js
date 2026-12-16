@@ -639,7 +639,10 @@ function ipc() {
   }));
 
   h('games:scan', scanGames);
-  h('games:launch', launchGame);
+  h('games:launch', async (id) => {
+    await pc.preparePad(id);
+    return !quitting && launchGame(id);
+  });
   h('games:override', (id, patch) => {
     data.overrides[id] = { ...(data.overrides[id] || {}), ...patch };
     store.save();
@@ -708,7 +711,7 @@ function ipc() {
   h('settings:set', (patch) => {
     const prev = { ...data.settings };
     Object.assign(data.settings, patch);
-    if(patch.stickProfiles)pc.syncPad();
+    if (patch.stickProfiles || 'stickAuto' in patch) pc.syncPad();
     if ((prev.eqSystem || data.settings.eqSystem) && ['eq', 'eqCustom', 'eqSystem','eqEnabled'].some((k) => k in patch)) {
       try {
         if(patch.eqSystem===true&&!pc.eqState().linked)throw Error('Profil non relié');

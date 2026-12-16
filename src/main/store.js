@@ -54,6 +54,7 @@ const DEFAULTS = {
     stickZone: 10,
     stickBits: 0,
     stickExclusive: true,
+    stickAuto: true,
     stickProfiles: {},
     stickCurve: 1,
     gamepad: true,

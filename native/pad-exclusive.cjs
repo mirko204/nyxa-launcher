@@ -134,7 +134,7 @@ function windows(journal) {
     remove: () => fs.unlinkSync(journal),
   };
 }
-module.exports = { begin, restore, selectPad, parseState };
+module.exports = { begin, restore, selectPad, parseState, alreadyHidden };
 
 // With the physical controller hidden from the independent probe, the only
 // new XInput device after the first verified report must be our virtual pad.
@@ -183,6 +183,56 @@ async function session(io, cancel, send, onStop, connect) {
 
   return reason || code;
 }
+// An older remapper may have already hidden this receiver. In that case
+// the unregistered probe sees zero even with the pad plugged in.
+function alreadyHidden(io, state) {
+  if (!state.on || !state.hidden.length) return false;
+  try {
+    return selectPad(io.inventory()).some((id) => has(state.hidden, id));
+  } catch (e) {
+    if (e.statusCode === 12) return false;
+    throw e;
+  }
+}
+async function waitInput(io, cancel, send, onStop) {
+  if (io.probe()) return;
+  const state = io.state();
+  if (state.inverse || (!state.on && state.hidden.length)) fail(13);
+  if (alreadyHidden(io, state)) return;
+  send('phase waiting');
+  const watcher = spawn(io.app, ['--wait'], { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] });
+  watcher.stdin.on('error', () => {});
+  const stop = () => watcher.stdin.end('stop\n');
+  onStop(stop);
+  let timer,
+    hidden = false;
+  if (state.on && state.hidden.length) {
+    timer = setInterval(() => {
+      try {
+        if (alreadyHidden(io, state)) {
+          hidden = true;
+          clearInterval(timer);
+          stop();
+        }
+      } catch {
+        /* keep listening for XInput */
+      }
+    }, 10000);
+  }
+  const code = await new Promise((resolve) => {
+    watcher.once('error', () => resolve(11));
+    watcher.once('close', (code) => resolve(code ?? 11));
+    if (cancel()) stop();
+  });
+  clearInterval(timer);
+  onStop(null);
+  if (cancel()) return;
+  if (code && !hidden) fail(11);
+  send('phase hide');
+  // Give Windows a moment to finish adding the HID children.
+  await wait(350);
+}
+
 async function run() {
   const [, , journal, mode] = process.argv;
   let io,
@@ -229,6 +279,17 @@ async function run() {
       if (mode !== 'recover' || !(await undo())) fail(15);
     }
     if (mode === 'recover') return 0;
+    if (mode === 'auto') {
+      await waitInput(
+        io,
+        () => stopped,
+        send,
+        (fn) => {
+          stopChild = fn;
+        },
+      );
+      if (stopped) return 0;
+    }
     const save = io.save;
     io.save = (record) => {
       save(record);

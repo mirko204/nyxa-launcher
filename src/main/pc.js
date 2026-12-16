@@ -422,6 +422,7 @@ module.exports = function ({ h, data, store, win, stats, send, notify, getGames,
     closeOverlay = panel.close;
   let stopping = false;
   const sessions = new Map();
+  if (windows) pad.configure();
   let chain = Promise.resolve();
   function schedule(fn) {
     chain = chain.then(fn).catch(() => notify('Profil', 'Certains réglages sont indisponibles.'));
@@ -514,7 +515,8 @@ module.exports = function ({ h, data, store, win, stats, send, notify, getGames,
     closeOverlay,
     eqFile,
     eqState: apo.state,
-    syncPad: pad.sync,
+    syncPad: () => windows && pad.configure(),
+    preparePad: pad.prepare,
     quiet: () => [...sessions.values()].some((s) => s.p.quiet),
     shutdown: () => {
       stopping = true;

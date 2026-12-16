@@ -562,3 +562,12 @@ body .lib-tools {
 #pad-state .hint { margin: 0 0 8px; }
 #pad-state .hf { margin: 0; }
 .levels.padError { border-color: #ffbc733d; }
+.padHead .hr[hidden], .padHead:has([data-hset="stickAuto"]:checked) > .hr { display: none; }
+.padQuick, .padQuick label, .padPresets { display: flex; align-items: center; flex-wrap: wrap; }
+.padQuick { margin: 12px 0 5px; gap: 12px; justify-content: space-between; }
+.padQuick label { gap: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.padPresets { padding: 4px; background: #08061372; border: 1px solid #ffffff1a; border-radius: 22px; }
+.padPresets .hb { font-size: 12px; border: 0; padding: 8px 13px; }
+.padPresets .hb:not(.white):not(:hover) { background: transparent; color: #d6cee8; }
+#pad-state.padVerified .hr > span { color: #98e9ca; }
+#pad-state.padVerified .hr > span::before { content: '✓'; margin-right: 7px; }

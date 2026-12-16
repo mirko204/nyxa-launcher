@@ -3,12 +3,12 @@ const { profile } = require('../renderer/controls');
 const { meter } = require('./pad-readback');
 const path = require('node:path');
 const fs = require('node:fs');
-function launchWindows(native, exclusive, journal, recover = false) {
+function launchWindows(native, exclusive, journal, recover = false, auto = false) {
   if (process.platform !== 'win32') throw Error('Sortie virtuelle disponible sous Windows.');
   if (exclusive)
     return spawn(
       process.execPath,
-      [path.join(native, 'pad-exclusive.cjs'), journal, recover ? 'recover' : 'start'],
+      [path.join(native, 'pad-exclusive.cjs'), journal, recover ? 'recover' : auto ? 'auto' : 'start'],
       {
         env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
         windowsHide: true,
@@ -21,6 +21,7 @@ function launchWindows(native, exclusive, journal, recover = false) {
   });
 }
 const phases = {
+  waiting: 'En attente de la manette…',
   hide: 'Vérification de HidHide…',
   reconnect: 'Débranche puis rebranche le récepteur sous 20 s. Rallume la manette.',
   wake: 'Allume la manette et appuie sur un bouton.',
@@ -100,6 +101,11 @@ module.exports = ({ data, native, game, notify, journal, launch = launchWindows 
   let child = null,
     status = { active: false },
     closing = null,
+    automatic = false,
+    retry = null,
+    losses = 0,
+    launching,
+    launchTimer,
     exclusive = false,
     verified = false,
     revision = 0,
@@ -114,9 +120,12 @@ module.exports = ({ data, native, game, notify, journal, launch = launchWindows 
       const finish = (code) => {
         if (!closing) return;
         closing = null;
-        status = code === 15 || (journal && fs.existsSync(journal)) ? failure(15) : { active: false };
-        if (status.error) notify('Manette', status.error);
+        if (code === 15 || (journal && fs.existsSync(journal))) {
+          status = failure(15);
+          notify('Manette', status.error);
+        } else if (!status.error) status = { active: false };
         resolve();
+        if (automatic && !status.error) connect();
       };
       p.once('close', finish);
     });
@@ -132,9 +141,41 @@ module.exports = ({ data, native, game, notify, journal, launch = launchWindows 
       status = failure(15);
     }
   }
+  // The process tracker can take several seconds to see a newly launched title.
+  async function prepare(id) {
+    if (!automatic || !child || game()) return;
+    if (data.settings.stickProfiles?.[id]) {
+      clearTimeout(launchTimer);
+      launching = id;
+      launchTimer = setTimeout(() => {
+        launching = undefined;
+        sync();
+      }, 60000);
+      launchTimer.unref?.();
+      sync();
+    }
+    // Only wait for a handshake in progress, never for a sleeping pad.
+    for (
+      let i = 0;
+      i < 60 &&
+      child &&
+      status.pending &&
+      !status.waiting &&
+      status.phase !== phases.reconnect &&
+      !readings?.snapshot();
+      i++
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
   function sync() {
+    const running = game();
+    if (running) {
+      launching = undefined;
+      clearTimeout(launchTimer);
+    }
     if (!child) return;
-    const id = game();
+    const id = running || launching;
     const settings = profile(data.settings, id);
     const cfg = settings.map(({ bits, zone, curve }) => [bits, zone, curve].join(' ')).join(' ');
     if ((last !== cfg || currentGame !== id) && !child.stdin.destroyed) {
@@ -145,11 +186,44 @@ module.exports = ({ data, native, game, notify, journal, launch = launchWindows 
         ++revision,
       );
       requestedAt = performance.now();
-      status = { pending: true, phase: status.phase };
+      status = { pending: true, phase: status.phase, waiting: status.waiting };
       child.stdin.write(cfg + ' ' + revision + '\n');
     }
   }
+  // The setting survives restart. A manual stop or shutdown cancels every
+  // reconnect, including one queued during a previous HidHide cleanup.
   function stop() {
+    automatic = false;
+    clearTimeout(launchTimer);
+    launching = undefined;
+    return disconnect();
+  }
+  function configure() {
+    const s = data.settings;
+    const enabled = s.stickAuto === true && (Object.keys(s.stickProfiles || {}).length > 0 || !!s.stickBits);
+    if (enabled !== automatic) {
+      automatic = enabled;
+      losses = 0;
+      if (!enabled) {
+        clearTimeout(launchTimer);
+        launching = undefined;
+      }
+      if (child || !enabled) disconnect(true);
+    }
+    if (!automatic || child) return sync();
+    if (!closing && !retry && !status.error) connect();
+  }
+  function connect() {
+    try {
+      return start();
+    } catch (e) {
+      disconnect();
+      return (status = failure(e.code || -1));
+    }
+  }
+  function disconnect(waitForExit = false) {
+    clearTimeout(retry);
+    retry = null;
     if (closing) return closing;
     clearTimeout(deadline);
     const p = child;
@@ -162,23 +236,40 @@ module.exports = ({ data, native, game, notify, journal, launch = launchWindows 
     if (exclusive) return settle(p);
     const timeout = setTimeout(() => p.kill(), 900);
     p.once('close', () => clearTimeout(timeout));
+    if (waitForExit) return settle(p);
   }
   function start() {
     if (child) return status;
     if (journal && fs.existsSync(journal)) return (status = failure(15));
-    exclusive = data.settings.stickExclusive === true;
+    clearTimeout(retry);
+    retry = null;
+    exclusive = automatic || data.settings.stickExclusive === true;
     verified = false;
-    const p = (child = launch(native, exclusive, journal));
+    const p = (child = launch(native, exclusive, journal, false, automatic));
     p.stdin.on('error', () => {});
     status = { pending: true };
+    let stableSince;
     const fail = (code) => {
       if (child !== p) return;
       if (p.exitCode != null || p.signalCode != null) child = null;
-      stop();
+      disconnect();
+      if (stableSince != null && performance.now() - stableSince > 15000) losses = 0;
+      if (automatic && (code === 7 || code === 2) && !closing && ++losses <= 3) {
+        status = { pending: true, waiting: true, phase: phases.waiting };
+        retry = setTimeout(() => {
+          retry = null;
+          if (automatic && !child && !closing) connect();
+        }, 1000 * losses);
+        return;
+      }
       status = failure(code);
       notify('Manette', status.error);
     };
-    deadline = setTimeout(() => fail(9), exclusive ? 60000 : 20000);
+    const armDeadline = () => {
+      clearTimeout(deadline);
+      deadline = setTimeout(() => fail(9), exclusive ? 60000 : 20000);
+    };
+    armDeadline();
     p.once('error', (err) => fail(err.code || -1));
     p.once('close', (code) => fail(code ?? -1));
     require('node:readline')
@@ -190,12 +281,19 @@ module.exports = ({ data, native, game, notify, journal, launch = launchWindows 
           return;
         }
         if (line.startsWith('phase ') && Object.hasOwn(phases, line.slice(6))) {
-          status = { pending: true, phase: phases[line.slice(6)] };
+          if (automatic && line === 'phase reconnect') notify('Manette', phases.reconnect);
+          const waiting = line === 'phase waiting';
+          if (waiting) {
+            clearTimeout(deadline);
+            deadline = null;
+          } else if (!deadline) armDeadline();
+          status = { pending: true, phase: phases[line.slice(6)], waiting };
           requestedAt = performance.now();
           return;
         }
         if (exclusive && !verified) return;
         if (readings.read(line) && deadline) {
+          stableSince = performance.now();
           clearTimeout(deadline);
           deadline = null;
         }
@@ -206,16 +304,13 @@ module.exports = ({ data, native, game, notify, journal, launch = launchWindows 
   return {
     stop,
     sync,
+    configure,
+    prepare,
     run({ action } = {}) {
       if (closing) return status;
       if (action === 'start' && !child) {
-        try {
-          return start();
-        } catch (e) {
-          stop();
-          status = failure(e.code || -1);
-          return status;
-        }
+        losses = 0;
+        return connect();
       }
       if (action === 'clear') {
         last = null;
@@ -230,7 +325,8 @@ module.exports = ({ data, native, game, notify, journal, launch = launchWindows 
         }
         if (
           status.active ||
-          (status.phase !== phases.choose &&
+          (!status.waiting &&
+            status.phase !== phases.choose &&
             status.phase !== phases.reconnect &&
             performance.now() - requestedAt > 5000)
         )

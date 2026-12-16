@@ -28,6 +28,10 @@ const controls = (() => {
       return (Math.sign(v) * Math.round(Math.abs(v) * n)) / n || 0;
     });
   }
-  return { decision, pair, profile };
+  function selectBits(settings, id, bits) {
+    if (![0, 8, 9, 10, 11, 12].includes(bits)) throw Error('Résolution incorrecte.');
+    return profile(settings, id).map((stick) => ({ ...stick, bits }));
+  }
+  return { decision, pair, profile, selectBits };
 })();
 if (typeof module !== 'undefined') module.exports = controls;

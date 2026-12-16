@@ -858,6 +858,8 @@ hub.addEventListener(
       case 'testReset':
         newTest();
         return padUpdate('clear');
+      case 'bothBits':
+        return editPad('bothBits', null, v);
       case 'padReset':
         return editPad('padReset');
       case 'padHideDriver':
@@ -1081,7 +1083,7 @@ hub.addEventListener(
       await apo();
     }
     if (k === 'recordApp') $('#voice').innerHTML = voiceRows(S.settings);
-    if(k==='stickExclusive')await padUpdate();
+    if (k === 'stickExclusive' || k === 'stickAuto') await padUpdate();
     if (k === 'hud') await callPC('syncHud');
     if (k === 'consoleMode') flash('Le mode choisi s’appliquera au prochain démarrage.');
     if (
