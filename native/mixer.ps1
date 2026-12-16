@@ -38,13 +38,18 @@ foreach ($flow in @('Render','Capture')) {
       $s=$list[$i]
       try {
         $key=$s.GetSessionInstanceIdentifier
-        $proc=if($s.GetProcessID){(Get-Process -Id $s.GetProcessID).ProcessName}else{'Windows'}
+        $exe=$null
+        if($s.GetProcessID){
+          $process=Get-Process -Id $s.GetProcessID
+          $proc=$process.ProcessName
+          try{$exe=$process.Path}catch{}
+        }else{$proc='Windows'}
         $vol=$s.SimpleAudioVolume
-        if($key -and $p.id -eq $key){
+        if($key -and ($p.id -eq $key -or ($p.app -and $p.app -eq $proc))){
           if($null -ne $p.volume){$vol.Volume=[single]($p.volume/100)}
           if($null -ne $p.mute){$vol.Mute=[bool]$p.mute}
         }
-        if($key){$rows+=@{id=$key;pid=$s.GetProcessID;device=$dev.FriendlyName;name=$proc;kind='App';volume=[math]::Round($vol.Volume*100);mute=$vol.Mute}}
+        if($key){$rows+=@{id=$key;exe=$exe;pid=$s.GetProcessID;device=$dev.FriendlyName;name=$proc;kind='App';volume=[math]::Round($vol.Volume*100);mute=$vol.Mute}}
       }catch{continue}
     }
   }

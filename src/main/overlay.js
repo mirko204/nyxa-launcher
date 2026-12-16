@@ -14,7 +14,20 @@ function cleanLayout(raw) {
   return clean;
 }
 
-module.exports = ({ data, store, stats, frames, mixer, media, send, video, takeScreenshot, notify }) => {
+module.exports = ({
+  data,
+  store,
+  stats,
+  frames,
+  mixer,
+  peaks,
+  spotify,
+  media,
+  send,
+  video,
+  takeScreenshot,
+  notify,
+}) => {
   let panel,
     display,
     sensors,
@@ -107,8 +120,14 @@ module.exports = ({ data, store, stats, frames, mixer, media, send, video, takeS
         feedback = null;
         return { ...stats(), ...sensors, fps: frames()?.fps, record: current, issue };
       }
+      case 'peaks':
+        return peaks();
       case 'mixer':
         return mixer(arg);
+      case 'spotify':
+        if (!['now', 'play', 'pause', 'next', 'previous'].includes(arg)) throw Error('Commande inconnue');
+        if (!(await spotify({ action: 'info' })).connected) return null;
+        return spotify({ action: arg });
       case 'media':
         if (!['play', 'previous', 'next'].includes(arg)) throw Error('Commande inconnue');
         await media({ key: arg });

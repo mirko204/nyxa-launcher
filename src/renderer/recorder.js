@@ -37,10 +37,53 @@ function makeCaptureBus(ctx, s, mixed) {
   }
   return { gain, gains, pcm };
 }
-async function toggleRecording(replay = false) {
+let pausedReplay = false,
+  retryReplay,
+  lastReplayError = '';
+function syncReplay() {
+  clearTimeout(retryReplay);
+  const action = controls.decision({
+    running: !!S.running.length,
+    autoReplay: S.settings.autoReplay,
+    paused: pausedReplay,
+    automatic: S.rec?.automatic,
+    manual: S.rec && !S.rec.automatic,
+  });
+  if (starting) return;
+  if (action === 'stop' && S.rec.recorder.state === 'recording') S.rec.recorder.stop();
+  if (action === 'start') toggleRecording(true, true);
+}
+function gameChanged() {
+  if (!S.running.length) {
+    pausedReplay = false;
+    lastReplayError = '';
+  }
+  syncReplay();
+}
+function resetAuto() {
+  pausedReplay = false;
+  lastReplayError = '';
+  if (S.rec?.automatic) {
+    if (S.rec.recorder.state === 'recording') S.rec.recorder.stop();
+  } else syncReplay();
+}
+async function clipKey() {
+  if (S.rec?.replay) return saveReplay();
+  if (S.rec) return flash('Enregistrement manuel en cours.');
+  if (!S.running.length) return flash('En attente d’un jeu détecté.');
+  if (!S.settings.autoReplay) return flash('Clips automatiques désactivés dans Mon PC › Clips.');
+  pausedReplay = false;
+  syncReplay();
+  flash(lastReplayError || 'Mémoire tampon en préparation. Réessaie dans quelques secondes.');
+}
+
+async function toggleRecording(replay = false, automatic = false) {
   if (starting) return;
   if (S.rec) {
-    if (S.rec.recorder.state === 'recording') S.rec.recorder.stop();
+    if (S.rec.recorder.state === 'recording') {
+      if (S.rec.automatic) pausedReplay = true;
+      S.rec.recorder.stop();
+    }
     return;
   }
   starting = true;
@@ -90,9 +133,13 @@ async function toggleRecording(replay = false) {
     const r = new MediaRecorder(output, {
       mimeType,
       videoBitsPerSecond: s.bitrate * 1e6,
-      videoKeyFrameIntervalDuration: 2000,
+      videoKeyFrameIntervalDuration: replay ? 1000 : 2000,
     });
     const seconds = gameById(S.running[0])?.pc?.duration || s.replayDuration;
+    if (automatic && (!S.running.length || !S.settings.autoReplay)) {
+      cleanup();
+      return;
+    }
     await api['video:begin'](!!replay, seconds);
     begun = true;
     let pending = Promise.resolve(),
@@ -128,8 +175,9 @@ async function toggleRecording(replay = false) {
       } finally {
         S.rec = null;
         $('#rec-chip').classList.remove('on');
-        api['captures:recordState'](false);
-        if (s.captureSound) beep(440);
+        api['captures:recordState'](false, replay);
+        retryReplay = setTimeout(syncReplay, 900);
+        if (!automatic && s.captureSound) beep(440);
         refreshCaptureViews();
       }
     };
@@ -143,18 +191,24 @@ async function toggleRecording(replay = false) {
         ':' +
         String(n % 60).padStart(2, '0');
     };
-    S.rec = { recorder: r, replay, timer: setInterval(tick, 500) };
+    lastReplayError = '';
+    S.rec = { recorder: r, replay, automatic, timer: setInterval(tick, 500) };
     tick();
     $('#rec-chip').classList.add('on');
-    api['captures:recordState'](true);
-    if (s.captureSound) beep(880);
+    api['captures:recordState'](true, replay);
+    if (!automatic && s.captureSound) beep(880);
     refreshCaptureViews();
   } catch (e) {
     cleanup();
     if (begun) await api['video:end']().catch(() => {});
     api['pc:run']('captureError', { message: errMsg(e) }).catch(() => {});
-    toast(t('cap.recError'), errMsg(e));
+    if (!automatic || lastReplayError !== errMsg(e)) toast(t('cap.recError'), errMsg(e));
+    if (automatic) {
+      lastReplayError = errMsg(e);
+      retryReplay = setTimeout(syncReplay, 15000);
+    }
   } finally {
     starting = false;
+    if (automatic && S.rec) syncReplay();
   }
 }

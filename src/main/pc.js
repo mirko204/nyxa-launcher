@@ -44,17 +44,81 @@ async function cmd(file, args, extra = {}) {
 }
 async function ps(script, input = {}) {
   const b = Buffer.from(script, 'utf16le').toString('base64');
-  return cmd('WindowsPowerShell/v1.0/powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', b], {
-    env: { ...process.env, MYRIX_NATIVE: native, MYRIX_REQUEST: JSON.stringify(input) },
-  });
+  return cmd(
+    'WindowsPowerShell/v1.0/powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-EncodedCommand', b],
+    {
+      env: { ...process.env, MYRIX_NATIVE: native, MYRIX_REQUEST: JSON.stringify(input) },
+    },
+  );
 }
+const icons = new Map();
+async function enrich(list) {
+  return Promise.all(
+    list.map(async ({ exe, ...d }) => {
+      if (exe && /^[a-z]:\\/i.test(exe) && /\.exe$/i.test(exe)) {
+        if (icons.size > 150) icons.clear();
+        if (!icons.has(exe))
+          icons.set(
+            exe,
+            app
+              .getFileIcon(exe, { size: 'normal' })
+              .then((icon) => icon.toDataURL())
+              .catch(() => ''),
+          );
+        d.icon = await icons.get(exe);
+      }
+      return d;
+    }),
+  );
+}
+let meter,
+  peaks = {},
+  expiry;
+function stopPeaks() {
+  clearTimeout(expiry);
+  meter?.kill();
+  meter = null;
+  peaks = {};
+}
+function levels() {
+  if (!windows) return {};
+  clearTimeout(expiry);
+  expiry = setTimeout(stopPeaks, 1400);
+  if (!meter) {
+    const script = fs.readFileSync(path.join(native, 'peaks.ps1'), 'utf8');
+    const p = (meter = require('node:child_process').spawn(
+      system('WindowsPowerShell/v1.0/powershell.exe'),
+      ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
+      {
+        windowsHide: true,
+        env: { ...process.env, MYRIX_NATIVE: native },
+        stdio: ['ignore', 'pipe', 'ignore'],
+      },
+    ));
+    p.on('error', () => {});
+    p.on('close', () => {
+      if (meter === p) stopPeaks();
+    });
+    require('node:readline')
+      .createInterface({ input: p.stdout })
+      .on('line', (line) => {
+        try {
+          if (p === meter) peaks = JSON.parse(line);
+        } catch {}
+      });
+  }
+  return peaks;
+}
+
 async function mixer(p = {}) {
   const data = { choose: p.choose === true, id: typeof p.id === 'string' ? p.id : '' };
+  if (typeof p.app === 'string' && p.app.length <= 260) data.app = p.app;
   for (const k of ['volume', 'balance'])
     if (Number.isInteger(p[k]) && p[k] <= 100 && p[k] >= (k === 'volume' ? 0 : -100)) data[k] = p[k];
   if (typeof p.mute === 'boolean') data.mute = p.mute;
   try {
-    return JSON.parse(await ps(fs.readFileSync(path.join(native, 'mixer.ps1'), 'utf8'), data));
+    return await enrich(JSON.parse(await ps(fs.readFileSync(path.join(native, 'mixer.ps1'), 'utf8'), data)));
   } catch {
     throw Error('Mélangeur indisponible. Vérifie les périphériques dans Son Windows.');
   }
@@ -81,15 +145,13 @@ async function hardware() {
     speed: speed?.avg,
     fan,
     ram: ram[0]?.clockSpeed,
-    monitors: screen
-      .getAllDisplays()
-      .map((d) => ({
-        label: d.label,
-        size: d.size,
-        scale: d.scaleFactor,
-        hz: d.displayFrequency,
-        primary: d.id === screen.getPrimaryDisplay().id,
-      })),
+    monitors: screen.getAllDisplays().map((d) => ({
+      label: d.label,
+      size: d.size,
+      scale: d.scaleFactor,
+      hz: d.displayFrequency,
+      primary: d.id === screen.getPrimaryDisplay().id,
+    })),
   };
 }
 async function network() {
@@ -123,19 +185,13 @@ async function ping() {
   return samples;
 }
 module.exports = function ({ h, data, store, win, stats, send, notify, getGames, video, takeScreenshot }) {
-  data.shortcuts ||= [];
   const processAudio = require('./process-audio').create({ native, send, mixer, data });
   win.webContents?.on('render-process-gone', processAudio.stop);
   win.webContents?.on('did-start-loading', processAudio.stop);
-  const eq = require('../renderer/equalizer');
-  function eqFile(reveal = false) {
-    const target = path.join(app.getPath('userData'), 'Myrix-EQ.txt');
-    const s = data.settings;
-    const curve = eq.curve(s.eqSystem ? s.eq : 'flat', s.eqCustom);
-    fs.writeFileSync(target, eq.exportText(curve));
-    if (reveal) shell.showItemInFolder(target);
-  }
-  const links = () => data.shortcuts.map(({ id, name, type }) => ({ id, name, type }));
+  const spotify = require('./spotify').create({ app, shell, safeStorage: require('electron').safeStorage });
+  const apo = require('./eq-link').create({ app, dialog, win, shell, data });
+  const eqFile = apo.write;
+  const pad = require('./pad')({ native, data, notify, game: () => sessions.keys().next().value });
   let hud = null;
   function frames() {
     return [...sessions.values()].find((x) => x.monitor)?.monitor?.summary() || null;
@@ -190,6 +246,10 @@ module.exports = function ({ h, data, store, win, stats, send, notify, getGames,
     });
   }
   const ops = {
+    spotify: spotify.call,
+    apo: apo.setup,
+    peaks: levels,
+    pad: pad.run,
     audioAvailable: () => processAudio.supported,
     captureError: ({ message }) => panel.error(message),
     audioStart: processAudio.start,
@@ -282,37 +342,6 @@ module.exports = function ({ h, data, store, win, stats, send, notify, getGames,
           `$ErrorActionPreference='Stop'; $m=Get-CimInstance -Namespace root/WMI -Class WmiMonitorBrightnessMethods; if(!$m){throw 'Ecran incompatible'}; $m | Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{Timeout=[uint32]1;Brightness=[byte]${value}}`,
         );
     },
-    links,
-    async add({ folder }) {
-      const res = await dialog.showOpenDialog(win, {
-        properties: [folder ? 'openDirectory' : 'openFile'],
-        filters: folder ? [] : [{ name: 'Applications', extensions: ['exe', 'lnk'] }],
-      });
-      if (!res.canceled) {
-        const file = res.filePaths[0];
-        if (!data.shortcuts.some((x) => x.file === file))
-          data.shortcuts.push({
-            id: require('crypto').randomUUID(),
-            file,
-            name: path.basename(file, path.extname(file)),
-            type: folder ? 'folder' : 'app',
-          });
-        store.save();
-      }
-      return links();
-    },
-    async open({ id }) {
-      const link = data.shortcuts.find((x) => x.id === id);
-      if (link) {
-        const error = await shell.openPath(link.file);
-        if (error) throw Error(error);
-      }
-    },
-    remove({ id }) {
-      data.shortcuts = data.shortcuts.filter((x) => x.id !== id);
-      store.save();
-      return links();
-    },
     async music({ id }) {
       if (!getGames().some((g) => g.id === id)) return;
       const r = await dialog.showOpenDialog(win, {
@@ -357,7 +386,8 @@ module.exports = function ({ h, data, store, win, stats, send, notify, getGames,
     async reveal({ root, parts }) {
       if (!parts?.length) return;
       const list = await ops.browse({ root, parts: parts.slice(0, -1) });
-      if (list.some((f) => f.name === parts.at(-1))) shell.showItemInFolder(path.join(app.getPath(root), ...parts));
+      if (list.some((f) => f.name === parts.at(-1)))
+        shell.showItemInFolder(path.join(app.getPath(root), ...parts));
     },
   };
   h('pc:run', async (name, args = {}) => {
@@ -380,6 +410,8 @@ module.exports = function ({ h, data, store, win, stats, send, notify, getGames,
     stats,
     frames,
     mixer,
+    spotify: spotify.call,
+    peaks: levels,
     media: ops.media,
     send,
     video,
@@ -408,6 +440,7 @@ module.exports = function ({ h, data, store, win, stats, send, notify, getGames,
         notify('FPS indisponibles', 'PresentMon ne reçoit pas de mesures pour ce jeu.'),
       );
     sessions.set(id, record);
+    pad.sync();
     syncHud();
     send('pc:gaming', true);
     if (sessions.size !== 1 || !windows) return;
@@ -445,6 +478,7 @@ module.exports = function ({ h, data, store, win, stats, send, notify, getGames,
     clearInterval(record.timer);
     record.monitor?.stop();
     sessions.delete(id);
+    pad.sync();
     syncHud();
     const session = data.sessions.findLast((s) => s.gameId === id);
     if (session) {
@@ -454,7 +488,8 @@ module.exports = function ({ h, data, store, win, stats, send, notify, getGames,
     store.save();
     schedule(async () => {
       const r = record.restore || {};
-      if (r.power && (await optional(currentPlan())) === r.power.applied) await optional(power(r.power.saved));
+      if (r.power && (await optional(currentPlan())) === r.power.applied)
+        await optional(power(r.power.saved));
       if (r.channels?.length) {
         const devices = await mixer();
         for (const c of r.channels) {
@@ -478,10 +513,15 @@ module.exports = function ({ h, data, store, win, stats, send, notify, getGames,
     overlay,
     closeOverlay,
     eqFile,
+    eqState: apo.state,
+    syncPad: pad.sync,
     quiet: () => [...sessions.values()].some((s) => s.p.quiet),
     shutdown: () => {
       stopping = true;
+      spotify.close();
       panel.destroy();
+      pad.stop();
+      stopPeaks();
       processAudio.stop();
       for (const id of sessions.keys()) stop(id);
       return chain;

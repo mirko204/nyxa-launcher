@@ -1,0 +1,112 @@
+// Forward an XInput controller to a distinct X360 target, without modifying any game.
+#define NOMINMAX
+#define VIGEM_DYNAMIC
+#include <windows.h>
+#include <Xinput.h>
+#include <ViGEm/Client.h>
+#include <cmath>
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <set>
+struct Settings {int bits=0,zone=0;double exponent=1;};
+static double norm(SHORT a){ return a/(a<0?32768.:32767.); }
+static SHORT axis(double a,int bits){
+    if(bits){
+        int n=(1<<(bits-1))-(a>=0);
+        a=std::round(a*n)/n;
+    }
+    return SHORT(std::round(a*(a<0?32768.:32767.)));
+}
+static void correct(SHORT& x, SHORT& y, Settings c){
+    double a=norm(x), b=-norm(y), r=std::hypot(a,b), z=c.zone*.01;
+    if(r<=z){x=y=0;return;}
+    double k=r>=1?1:std::pow((r-z)/(1-z),c.exponent)/r;
+    x=axis(a*k,c.bits);
+    // Positive Y points up in XInput and down in the Gamepad API.
+    if(c.bits){
+        double v=b*k;
+        int n=(1<<(c.bits-1))-(v>=0);
+        y=axis(-std::round(v*n)/n,0);
+    }else y=axis(-b*k,0);
+}
+static DWORD physical=0;
+static void CALLBACK rumble(PVIGEM_CLIENT,PVIGEM_TARGET,UCHAR big,UCHAR small,UCHAR,LPVOID){
+    XINPUT_VIBRATION v{WORD(big*257),WORD(small*257)};
+    XInputSetState(physical,&v);
+}
+static bool config(std::string& line,Settings& l,Settings& r){
+    HANDLE pipe=GetStdHandle(STD_INPUT_HANDLE);
+    DWORD count=0;
+    if(!PeekNamedPipe(pipe,nullptr,0,nullptr,&count,nullptr))return false;
+    if(!count)return true;
+    char data[256];DWORD read=0;
+    if(!ReadFile(pipe,data,std::min<DWORD>(sizeof(data),count),&read,nullptr))return false;
+    line.append(data,read);
+    size_t i;
+    while((i=line.find('\n'))!=std::string::npos){
+        auto cmd=line.substr(0,i);line.erase(0,i+1);
+        if(sscanf_s(cmd.c_str(),"%d %d %lf %d %d %lf",&l.bits,&l.zone,&l.exponent,&r.bits,&r.zone,&r.exponent)!=6)return false;
+        for(auto c:{l,r})if((c.bits&&(c.bits<8||c.bits>12))||c.zone<0||c.zone>45||!(c.exponent>=.5&&c.exponent<=2))return false;
+    }
+    return line.size()<512;
+}
+int main(int argc,char** argv){
+    if(argc==2 && !strcmp(argv[1],"--test")){
+        for(int bits=8;bits<=12;bits++){
+            std::set<SHORT> values;
+            for(int i=-32768;i<=32767;i++)values.insert(axis(norm(SHORT(i)),bits));
+            if(values.size()!=(1u<<bits))return 1;
+        }
+        SHORT x=1000,y=1200;correct(x,y,{8,10,2});
+        return x||y;
+    }
+    XINPUT_STATE state{};
+    int count=0;
+    for(DWORD i=0;i<4;i++)if(XInputGetState(i,&state)==ERROR_SUCCESS){physical=i;count++;}
+    if(count!=1)return 2;
+    auto client=vigem_alloc();
+    if(!client||!VIGEM_SUCCESS(vigem_connect(client)))return 3;
+    auto target=vigem_target_x360_alloc();
+    if(!target||!VIGEM_SUCCESS(vigem_target_add(client,target)))return 4;
+    ULONG slot=4;
+    for(int i=0;i<40;i++){
+        if(VIGEM_SUCCESS(vigem_target_x360_get_user_index(client,target,&slot))&&slot<4&&slot!=physical)break;
+        slot=4;Sleep(50);
+    }
+    if(slot>=4)return 5;
+    bool vib=VIGEM_SUCCESS(vigem_target_x360_register_notification(client,target,rumble,nullptr));
+    Settings l,r;
+    std::string input;
+    XUSB_REPORT previous{};
+    int result=0;
+    DWORD last=0;
+    timeBeginPeriod(1);
+    while(config(input,l,r)){
+        if(XInputGetState(physical,&state)!=ERROR_SUCCESS){result=2;break;}
+        XUSB_REPORT report{};
+        static_assert(sizeof(report)==sizeof(state.Gamepad));
+        memcpy(&report,&state.Gamepad,sizeof(report));
+        correct(report.sThumbLX,report.sThumbLY,l);
+        correct(report.sThumbRX,report.sThumbRY,r);
+        if(memcmp(&report,&previous,sizeof(report))){
+            if(!VIGEM_SUCCESS(vigem_target_x360_update(client,target,report))){result=4;break;}
+            previous=report;
+        }
+        if(!last||GetTickCount()-last>250){
+            XINPUT_STATE actual{};
+            if(XInputGetState(slot,&actual)!=ERROR_SUCCESS){result=5;break;}
+            printf("%lu %lu %d %d %d %d\n",physical,slot,actual.Gamepad.sThumbLX,actual.Gamepad.sThumbLY,actual.Gamepad.sThumbRX,actual.Gamepad.sThumbRY);
+            fflush(stdout);last=GetTickCount();
+        }
+        Sleep(4);
+    }
+    timeEndPeriod(1);
+    if(vib)vigem_target_x360_unregister_notification(target);
+    rumble(nullptr,nullptr,0,0,0,nullptr);
+    vigem_target_remove(client,target);
+    vigem_target_free(target);
+    vigem_disconnect(client);vigem_free(client);
+    return result;
+}

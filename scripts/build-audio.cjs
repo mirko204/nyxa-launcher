@@ -29,7 +29,7 @@ if (!fs.existsSync(where) && !process.env.GITHUB_ACTIONS) {
   const command =
     'call "' +
     batch +
-    '" && cl /nologo /std:c++17 /EHsc /O2 /MT /Foprocess-audio.obj /Fenative\\process-audio.exe native\\process-audio.cpp ole32.lib mmdevapi.lib';
+    '" && cl /nologo /std:c++17 /EHsc /O2 /MT /Foprocess-audio.obj /Fenative\\process-audio.exe native\\process-audio.cpp ole32.lib mmdevapi.lib && cl /nologo /std:c++17 /EHsc /O2 /MT /I.pad-build/package/include /Fo.pad-build\\sticks.obj /Fenative\\sticks.exe native\\sticks.cpp .pad-build\\package\\native\\x64\\ViGEmClient.lib xinput.lib winmm.lib && native\\sticks.exe --test';
   execFileSync(process.env.ComSpec, ['/d', '/s', '/c', '"' + command + '"'], {
     windowsVerbatimArguments: true,
     cwd: path.join(__dirname, '..'),

@@ -11,7 +11,7 @@ const hubTabs = {
   network: ['refresh', 'Réseau'],
   pad: ['gamepad', 'Périphériques'],
   record: ['video', 'Clips'],
-  apps: ['grid', 'Applications'],
+  spotify: ['music', 'Spotify'],
   files: ['folder', 'Fichiers'],
   system: ['drive', 'Système'],
   custom: ['palette', 'Préférences'],
@@ -27,7 +27,7 @@ const ui = {
   game: null,
   root: 'downloads',
   parts: [],
-  audio: [],
+
   history: [],
   ping: [],
   proc: null,
@@ -82,7 +82,7 @@ function setEqualizer(preset, custom = S.settings.eqCustom) {
       .connect(ctx.destination);
     graph = { ctx, nodes, input };
   }
-  const values = myrixEQ.curve(S.settings.eqSystem ? 'flat' : preset, custom);
+  const values = myrixEQ.curve(S.settings.eqSystem || !S.settings.eqEnabled ? 'flat' : preset, custom);
   graph.nodes.forEach((n, i) => n.gain.setTargetAtTime(values[i], graph.ctx.currentTime, 0.015));
   graph.input.gain.setTargetAtTime(10 ** (myrixEQ.preamp(values) / 20), graph.ctx.currentTime, 0.015);
   graph.ctx.resume().catch(() => {});
@@ -114,21 +114,9 @@ function eqCard(s) {
       '<div id="bands">' +
       bands(s) +
       '</div>' +
-      note('Fréquences en Hz · Réglage de −12 à +12 dB avec compensation du gain.') +
-      row('Mode système · Equalizer APO', check('eqSystem')) +
-      '<div id="eq-help">' +
-      eqHelp(s) +
-      '</div>',
+      row('Activer', check('eqEnabled')) +
+      '<div id="eq-help"></div>',
   );
-}
-function eqHelp(s) {
-  return s.eqSystem
-    ? note(
-        'Ajoute une fois Myrix-EQ.txt à la configuration de ta sortie dans Equalizer APO avec Include. Myrix met ensuite le fichier à jour. Le filtre interne est suspendu.',
-      ) + btn('eqFile', 'Afficher le fichier', 'folder')
-    : note(
-        'L’égaliseur agit sur les musiques de Myrix. Le mode système nécessite Equalizer APO déjà installé.',
-      );
 }
 function audioRecorder(s) {
   return card(
@@ -196,6 +184,7 @@ function closeHub() {
   if (hub.open) hub.close();
   ui.serial++;
   clearInterval(ui.timer);
+  activeMix?.dispose();
   stopMic();
 }
 hub.oncancel = (e) => {
@@ -257,14 +246,16 @@ function quick() {
         note(
           S.rec?.replay
             ? 'Replay actif • ' + S.settings.replayKey + ' pour sauvegarder.'
-            : 'Le replay doit être actif avant la partie.',
+            : S.settings.autoReplay
+              ? 'Démarrage à la détection du jeu.'
+              : 'Clips automatiques désactivés.',
         ),
     ) +
     card(
       'Session',
       row('Ne pas déranger dans Myrix', check('dnd')) +
         row('Mode console', check('consoleMode')) +
-        flex(btn('full', 'Plein écran • F11'), btn('tab:apps', 'Applications', 'grid')),
+        flex(btn('full', 'Plein écran • F11'), btn('tab:spotify', 'Spotify', 'music')),
     ) +
     card(
       'PC',
@@ -277,44 +268,63 @@ function quick() {
     )
   );
 }
-function controlsAudio(list, quickMode) {
-  ui.audio = list;
-  return (
-    list
-      .map((d, i) =>
-        quickMode && !d.main
-          ? ''
-          : `<div class="mix"><small>${{ App: 'Application', Render: 'Sortie', Capture: 'Entrée' }[d.kind]}${d.main ? ' • par défaut' : d.device ? ' • ' + esc(d.device) : ''}</small><b>${esc(d.name)}</b>${!quickMode && !d.main && d.kind !== 'App' ? btn('choose:' + i, 'Utiliser par défaut') : ''}${row('', sliderH('vol:' + i, d.volume) + btn('mute:' + i, d.mute ? 'Réactiver' : 'Muet', null, d.mute))}${!quickMode && d.stereo ? row('G / D', sliderH('bal:' + i, d.balance ?? 0, -100, 100)) : ''}</div>`,
-      )
-      .join('') || note('Aucun périphérique actif.')
-  );
-}
-async function loadAudio(serial) {
+let activeMix;
+function loadAudio(serial) {
   const dest = $('#mix-main');
   if (!dest) return;
-  try {
-    const rows = await callPC('mixer');
-    if (ui.serial !== serial) return;
-    dest.innerHTML = controlsAudio(rows, ui.tab === 'quick');
-    if (ui.tab === 'audio') {
-      const supported = await callPC('audioAvailable');
+  activeMix?.dispose();
+  let old = '';
+  activeMix = compactMix.mount(dest, {
+    call: callPC,
+    error: (e) => flash(errMsg(e)),
+    quick: ui.tab === 'quick',
+    alive: () => serial === ui.serial,
+    loaded: async (rows) => {
+      if (ui.tab !== 'audio') return;
+      const names = rows.map((d) => d.name).join('|');
+      if (names === old) return;
+      old = names;
+      const supported = await callPC('audioAvailable').catch(() => false);
       if (ui.serial !== serial) return;
       $('#isolation').innerHTML = supported
         ? sourceOptions(rows)
-        : note(
-            'La capture par application nécessite une version compatible de Windows et le module audio de Myrix.',
-          ) +
+        : note('Capture isolée indisponible sur ce système.') +
           (S.settings.recordApp
             ? row('Source', select('recordApp', [['', 'PC entier'], S.settings.recordApp]))
             : '');
-    }
-  } catch (e) {
-    if (ui.serial === serial) {
-      dest.innerHTML = note(errMsg(e));
-      if ($('#isolation')) $('#isolation').textContent = 'Sources indisponibles';
-    }
-  }
+    },
+  });
+  if (ui.tab === 'audio') safe(apo)();
 }
+async function apo(action) {
+  const state = await callPC('apo', { action });
+  if (!state || !$('#eq-help')) return;
+  if (['connect', 'unlink'].includes(action)) {
+    await setSetting({ eqSystem: state.linked });
+    setEqualizer(S.settings.eq);
+  }
+  const on = state.linked && S.settings.eqSystem;
+  $('#eq-help').innerHTML = state.installed
+    ? flex(
+        btn(
+          'apo:' + (state.linked ? 'unlink' : 'connect'),
+          state.linked ? 'Délier' : 'Relier au PC',
+          'settings',
+          !state.linked,
+        ),
+        btn('apo:devices', 'Choisir la sortie'),
+        btn('eqFile', 'Fichier', 'folder'),
+      ) +
+      (state.linked ? row('Appliquer au PC', check('eqSystem')) : '') +
+      note(on ? 'Profil relié · Vérifie la sortie dans Equalizer APO.' : 'Musique Myrix uniquement.')
+    : note('Musique Myrix · Equalizer APO requis pour tout le PC.') +
+      flex(
+        btn('apo:download', 'Obtenir Equalizer APO', 'external'),
+        btn('apo:check', 'Vérifier', 'refresh'),
+        btn('eqFile', 'Fichier', 'folder'),
+      );
+}
+
 let mic;
 function stopMic() {
   if (mic) {
@@ -370,7 +380,9 @@ async function metrics(serial) {
     const f = await callPC('frames');
     if ($('#framedata') && serial === ui.serial)
       $('#framedata').innerHTML = f
-        ? note((f.fps ?? '—') + ' FPS • ' + f.frame + ' ms • moyenne ' + f.avg + ' • 1 % low ' + (f.low ?? '—'))
+        ? note(
+            (f.fps ?? '—') + ' FPS • ' + f.frame + ' ms • moyenne ' + f.avg + ' • 1 % low ' + (f.low ?? '—'),
+          )
         : '';
   }
   if ($('#processor'))
@@ -451,30 +463,13 @@ async function mount(serial) {
     safe(netInfo)(serial);
     ui.timer = setInterval(() => safe(netInfo)(serial), 3000);
   } else if (ui.tab === 'pad') {
+    watchSticks(serial);
     const batteries = await callPC('batteries');
-    put(
-      '#batteries',
-      batteries?.map((b) => row(b.name, esc(b.level))).join('') || note('Aucun niveau de batterie transmis.'),
-    );
+    put('#batteries', batteries?.map((b) => row(b.name, esc(b.level))).join('') || '');
   } else if (ui.tab === 'audio') loadAudio(serial);
   else if (ui.tab === 'screen') await hardware(serial);
-  else if (ui.tab === 'apps') {
-    const links = await callPC('links');
-    put(
-      '#links',
-      links
-        .map((l) =>
-          row(
-            l.name,
-            flex(
-              btn('launch:' + l.id, 'Ouvrir', l.type === 'app' ? 'play' : 'folder'),
-              btn('remove:' + l.id, 'Détacher'),
-            ),
-          ),
-        )
-        .join('') || note('Épingle une application ou un dossier pour le retrouver ici.'),
-    );
-  } else if (ui.tab === 'files') {
+  else if (ui.tab === 'spotify') await mountSpotify(serial);
+  else if (ui.tab === 'files') {
     const files = await callPC('browse', { root: ui.root, parts: ui.parts });
     if (live()) ui.items = files;
     put(
@@ -518,7 +513,7 @@ function content(tab) {
     case 'audio':
       return `<div class="audio-stack">${card(
         'Mélangeur Windows',
-        flex(btn('reloadMix', 'Actualiser', 'refresh'), btn('overlay', 'Overlay · ' + s.overlayKey, 'grid')) +
+        flex(btn('reloadMix', 'Actualiser', 'refresh'), btn('overlay', 'Overlay', 'grid')) +
           '<div id="mix-main">Lecture des volumes…</div>',
       )}
        ${card(
@@ -577,11 +572,18 @@ function content(tab) {
           'Trafic en direct',
           '<div id="netlist"></div>' +
             note('Débit utilisé par interface, en mégabits par seconde.') +
-            sysButtons({ wifi: 'Wi-Fi', ethernet: 'Ethernet', data: 'Consommation', network: 'Paramètres réseau' }),
+            sysButtons({
+              wifi: 'Wi-Fi',
+              ethernet: 'Ethernet',
+              data: 'Consommation',
+              network: 'Paramètres réseau',
+            }),
         ) +
         card(
           'Stabilité',
-          note('Cinq connexions TCP vers 1.1.1.1 sur le port 443. La latence du serveur de jeu peut différer.') +
+          note(
+            'Cinq connexions TCP vers 1.1.1.1 sur le port 443. La latence du serveur de jeu peut différer.',
+          ) +
             btn('ping', 'Tester ma connexion', 'activity', true) +
             '<div id="ping"></div>' +
             note('Téléchargement de test de 10 Mo depuis Cloudflare.') +
@@ -589,24 +591,8 @@ function content(tab) {
             '<p id="rate"></p>',
         )
       );
-    case 'apps':
-      return (
-        card(
-          'Mes raccourcis',
-          flex(
-            btn('add', 'Ajouter une application', 'plus', true),
-            btn('folder', 'Épingler un dossier', 'folder'),
-          ) + '<div id="links"></div>',
-          true,
-        ) +
-        card(
-          'Services',
-          flex(
-            ...['Spotify', 'Discord', 'YouTube', 'Netflix', 'Twitch'].map((k) => btn('web:' + k, k, 'external')),
-          ),
-          true,
-        )
-      );
+    case 'spotify':
+      return spotifyPage();
     case 'files':
       return (
         card(
@@ -620,7 +606,8 @@ function content(tab) {
               pictures: 'Images',
               desktop: 'Bureau',
             }).map(([k, v]) => btn('root:' + k, v, 'folder', ui.root === k)),
-          ) + note('Les fichiers sont révélés dans l’explorateur Windows. Limite de 500 entrées par dossier.'),
+          ) +
+            note('Les fichiers sont révélés dans l’explorateur Windows. Limite de 500 entrées par dossier.'),
           true,
         ) +
         card(
@@ -650,40 +637,7 @@ function content(tab) {
         )
       );
     case 'pad':
-      return (
-        card(
-          'Manettes connectées',
-          '<div id="pads"></div><div id="batteries"></div>' +
-            btn('rumble', 'Tester les vibrations', 'gamepad') +
-            note(
-              'Appuie sur un bouton pour connecter la manette. A valide, B revient, LB et RB changent de page, Start ouvre ce panneau.',
-            ),
-        ) +
-        card(
-          'Réglages Myrix',
-          row('Navigation à la manette', check('gamepad')) +
-            row('Zone morte (%)', sliderH('stickZone', s.stickZone, 0, 45)) +
-            row(
-              'Simulation des axes',
-              select(
-                'stickBits',
-                [8, 9, 10, 12].map((v) => [v, v + ' bits']),
-              ),
-            ) +
-            row(
-              'Courbe',
-              select('stickCurve', [
-                [1, 'Linéaire'],
-                [2, 'Précise'],
-                [0.5, 'Rapide'],
-              ]),
-            ) +
-            note(
-              'Ces réglages concernent la navigation et le test dans Myrix. Ils ne changent pas les entrées des jeux.',
-            ) +
-            sysButtons({ bluetooth: 'Bluetooth', mouse: 'Souris', keyboard: 'Clavier', rgb: 'Éclairage' }),
-        )
-      );
+      return padOptions();
     case 'record':
       return (
         card(
@@ -702,11 +656,11 @@ function content(tab) {
         ) +
         card(
           'Replay instantané',
-          row('Durée cible', select('replayDuration', seconds)) +
+          row('Automatique en jeu', check('autoReplay')) +
+            row('Durée cible', select('replayDuration', seconds)) +
             note(
-              'Active le replay avant de jouer. ' +
-                s.replayKey +
-                ' sauvegarde les derniers segments terminés. Les réglages s’appliquent au prochain enregistrement.',
+              s.replayKey +
+                ' · Garder les dernières secondes. La source sélectionnée est capturée tant que le jeu est détecté.',
             ) +
             flex(
               btn('replay', S.rec?.replay ? 'Sauvegarder' : 'Activer le replay', 'video', true),
@@ -751,7 +705,10 @@ function content(tab) {
           row('Volume système (%)', field('volume', p.volume ?? '', 'number')) +
           ['Discord', 'Spotify', 'chrome']
             .map((name) =>
-              row(name + ' (%)', field('vol' + name, p.apps?.find((x) => x.name === name)?.volume ?? '', 'number')),
+              row(
+                name + ' (%)',
+                field('vol' + name, p.apps?.find((x) => x.name === name)?.volume ?? '', 'number'),
+              ),
             )
             .join('') +
           row('Alimentation', select('plan', [['', 'Inchangée'], ...modes], p.plan || '')) +
@@ -781,11 +738,17 @@ function content(tab) {
             btn('pick:logo', 'Logo', 'sparkles'),
             btn('refreshart', 'Actualiser', 'refresh'),
             btn('resetart', 'Réinitialiser'),
-          ) + note('Choisis une image du catalogue ou importe ton propre fichier.') +
-            (g.art.hero && !isVideo(g.art.hero) ? row('Cadrage du fond à l’accueil', flex(
-              btn('frame:fit', 'Image entière', null, fit),
-              btn('frame:fill', 'Remplir', null, !fit),
-            )) : ''),
+          ) +
+            note('Choisis une image du catalogue ou importe ton propre fichier.') +
+            (g.art.hero && !isVideo(g.art.hero)
+              ? row(
+                  'Cadrage du fond à l’accueil',
+                  flex(
+                    btn('frame:fit', 'Image entière', null, fit),
+                    btn('frame:fill', 'Remplir', null, !fit),
+                  ),
+                )
+              : ''),
           true,
         ) + '<div id="choices" class="wide"></div>'
       );
@@ -818,6 +781,7 @@ function openHub(tab = 'quick', game) {
   const serial = ++ui.serial;
   ui.tab = tab;
   clearInterval(ui.timer);
+  activeMix?.dispose();
   stopMic();
   closeLayer();
   hub.innerHTML = `<div class="sheet"><aside><strong>MYRIX</strong>${Object.entries(hubTabs)
@@ -860,26 +824,15 @@ hub.addEventListener(
       case 'os':
       case 'media':
         return callPC(k === 'os' ? 'system' : 'media', { key: v });
+      case 'sp':
+        return spotifyAction(v);
       case 'overlay':
         return callPC('openOverlay');
       case 'full':
         closeHub();
         return callPC('fullscreen');
-      case 'choose': {
-        const d = ui.audio[v],
-          serial = ui.serial;
-        target.disabled = true;
-        const rows = await callPC('mixer', { id: d.id, choose: true });
-        if (serial === ui.serial) $('#mix-main').innerHTML = controlsAudio(rows, false);
-        return;
-      }
-      case 'mute': {
-        const d = ui.audio[v],
-          serial = ui.serial;
-        const rows = await callPC('mixer', { id: d.id, mute: !d.mute });
-        if (serial === ui.serial) $('#mix-main').innerHTML = controlsAudio(rows, ui.tab === 'quick');
-        return;
-      }
+      case 'apo':
+        return apo(v);
       case 'eqFile':
         return callPC('eqFile');
       case 'reloadMix':
@@ -902,8 +855,14 @@ hub.addEventListener(
         if (k === 'replay' && S.rec) return flash('Arrête l’enregistrement actuel.');
         closeHub();
         return toggleRecording(k === 'replay');
+      case 'testReset':
+        return newTest();
+      case 'padReset':
+        return editPad('padReset');
+      case 'padToggle':
+        return padUpdate(padStatus.active || padStatus.pending ? 'stop' : 'start');
       case 'rumble': {
-        const pad = [...navigator.getGamepads()].find(Boolean);
+        const pad = navigator.getGamepads()[selectedPad];
         if (!pad?.vibrationActuator) return flash('Vibrations indisponibles');
         return pad.vibrationActuator.playEffect('dual-rumble', {
           duration: 350,
@@ -951,25 +910,6 @@ hub.addEventListener(
           $('#proc').innerHTML = procs.map((p) => row(p.name, esc(bytes(p.memRss * 1024)))).join('');
         return;
       }
-      case 'add':
-      case 'folder':
-        await callPC('add', { folder: k === 'folder' });
-        return redraw();
-      case 'remove':
-        await callPC('remove', { id: v });
-        return redraw();
-      case 'launch':
-        return callPC('open', { id: v });
-      case 'web':
-        return api['app:openExternal'](
-          {
-            Spotify: 'https://open.spotify.com',
-            YouTube: 'https://www.youtube.com',
-            Discord: 'https://discord.com/app',
-            Netflix: 'https://www.netflix.com',
-            Twitch: 'https://www.twitch.tv',
-          }[v],
-        );
       case 'root':
         ui.root = v;
         ui.parts = [];
@@ -1089,10 +1029,13 @@ hub.addEventListener(
 );
 hub.addEventListener('input', (e) => {
   const el = e.target;
-  if (el.type !== 'range') return;
+  if (el.type !== 'range' || !el.dataset.hset) return;
   el.nextElementSibling.textContent = el.value;
   const [k, i] = (el.dataset.hset || '').split(':');
   if (['recordMicGain', 'recordChatGain', 'recordSystemGain'].includes(k)) updateCaptureGain(k, +el.value);
+  if (k === 'padZone') {
+    el.closest('article').querySelector('canvas').dataset.zone = el.value;
+  }
   if (k === 'band') {
     const values = myrixEQ.curve(S.settings.eq, S.settings.eqCustom);
     values[i] = +el.value;
@@ -1106,15 +1049,12 @@ hub.addEventListener(
     if (!t.dataset.hset) return;
     const [k, i] = t.dataset.hset.split(':'),
       v = t.type === 'checkbox' ? t.checked : t.value;
-    if (['quiet', 'plan', 'duration', 'vertical', 'crf'].includes(k)) return;
-    if (k === 'vol' || k === 'bal') {
-      const d = ui.audio[i];
-      const serial = ui.serial;
-      const updated = await callPC('mixer', { id: d.id, [k === 'vol' ? 'volume' : 'balance']: +v });
-      const fresh = updated.find((item) => item.id === d.id);
-      if (fresh && serial === ui.serial) Object.assign(d, fresh);
+    if (k.startsWith('pad')) {
+      await editPad(k, i, v);
+      if (k === 'padZone') delete t.closest('article').querySelector('canvas').dataset.zone;
       return;
     }
+    if (['quiet', 'plan', 'duration', 'vertical', 'crf'].includes(k)) return;
     if (k === 'band') {
       const values = myrixEQ.curve(S.settings.eq, S.settings.eqCustom);
       values[i] = +v;
@@ -1130,14 +1070,30 @@ hub.addEventListener(
     }
     if (k === 'sourceId') S.sourceId = v;
     else await setSetting({ [k]: typeof S.settings[k] === 'number' ? Number(v) : v });
-    if (k === 'eq' || k === 'eqSystem') {
+    if (k === 'eq' || k === 'eqSystem' || k === 'eqEnabled') {
       setEqualizer(S.settings.eq);
       $('#bands').innerHTML = bands(S.settings);
-      $('#eq-help').innerHTML = eqHelp(S.settings);
+      await apo();
     }
     if (k === 'recordApp') $('#voice').innerHTML = voiceRows(S.settings);
     if (k === 'hud') await callPC('syncHud');
     if (k === 'consoleMode') flash('Le mode choisi s’appliquera au prochain démarrage.');
+    if (
+      [
+        'autoReplay',
+        'sourceId',
+        'replayDuration',
+        'bitrate',
+        'fps',
+        'quality',
+        'recordApp',
+        'recordChat',
+        'recordFilter',
+        'recordMic',
+        'recordSystem',
+      ].includes(k)
+    )
+      resetAuto();
     if (k === 'replayDuration' || k === 'bitrate') openHub('record');
   }),
 );
@@ -1155,9 +1111,7 @@ api.on('pc:sessions', (list) => {
       'CPU moyen ' + entry.metrics.cpu + ' % · RAM max ' + entry.metrics.ram + ' %',
     );
 });
-api.on('video:replay', () =>
-  S.rec?.replay ? safe(saveReplay)() : toast('Replay inactif', 'Active-le depuis le centre de contrôle.'),
-);
+api.on('video:replay', safe(clipKey));
 api.on('video:error', () => {
   if (S.rec?.recorder.state === 'recording') S.rec.recorder.stop();
   flash('La capture vidéo a été interrompue.');
@@ -1224,16 +1178,11 @@ document.addEventListener('drop', (e) => {
 document.addEventListener('dragend', () => (dragId = null));
 let padDown = [],
   lastPad = 0;
-function stick(x) {
-  const s = S.settings,
-    z = s.stickZone / 100,
-    r = 2 ** (s.stickBits - 1);
-  return Math.round(Math.sign(x) * Math.pow(Math.max(0, Math.abs(x) - z) / (1 - z), s.stickCurve) * r) / r;
-}
 function moveFocus(dx, dy) {
   const root = hub.open ? hub : $('#layer').innerHTML ? $('#layer') : document;
   const all = $$('button:not(:disabled),input,select', root).filter(
-    (t) => t.getClientRects().length && (!t.closest('.page') || t.closest('.page').classList.contains('active')),
+    (t) =>
+      t.getClientRects().length && (!t.closest('.page') || t.closest('.page').classList.contains('active')),
   );
   const from = document.activeElement;
   if (!all.includes(from)) return (root.querySelector('.tab.selected') || all[0])?.focus();
@@ -1271,37 +1220,15 @@ setInterval(() => {
   if (!document.hasFocus() || !navigator.getGamepads) return;
   const pads = [...navigator.getGamepads()].filter(Boolean),
     p = pads[0];
-  if (hub.open && $('#pads'))
-    $('#pads').innerHTML =
-      pads
-        .map(
-          (d) =>
-            '<h4>' +
-            esc(d.id) +
-            '</h4>' +
-            d.axes
-              .slice(0, 4)
-              .map(
-                (a, i) =>
-                  row(['Gauche X', 'Gauche Y', 'Droit X', 'Droit Y'][i], stick(a).toFixed(3)) +
-                  bar((stick(a) + 1) * 50),
-              )
-              .join('') +
-            note(
-              'Boutons • ' +
-                d.buttons
-                  .map((b, i) => (b.pressed ? i : null))
-                  .filter((n) => n != null)
-                  .join(' '),
-            ),
-        )
-        .join('') || note('Aucune manette détectée');
+  if (hub.open && ui.tab === 'pad') {
+    padDown = p?.buttons.map((b) => b.pressed) || [];
+    return;
+  }
   if (!p || !S.settings.gamepad) return;
   if (p.buttons.some((b) => b.pressed)) document.body.classList.add('pad');
   const down = p.buttons.map((b) => b.pressed),
     press = (i) => down[i] && !padDown[i];
-  const x = stick(p.axes[0] || 0),
-    y = stick(p.axes[1] || 0);
+  const [x, y] = controls.pair(p.axes[0] || 0, p.axes[1] || 0, controls.profile(S.settings, S.running[0])[0]);
   if (press(9)) hub.open ? closeHub() : openHub();
   else if (press(1)) hub.open ? closeHub() : $('#layer').innerHTML ? closeLayer() : go('home');
   else if (press(0)) {

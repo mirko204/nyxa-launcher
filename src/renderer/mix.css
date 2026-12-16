@@ -1,0 +1,116 @@
+.mx {
+  font:
+    500 12px Inter,
+    sans-serif;
+  container-type: inline-size;
+}
+.mxRow {
+  display: grid;
+  grid-template-columns: 23px minmax(0, 1.08fr) minmax(0, 1fr) 37px 27px;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+}
+.mxRow span,
+.mxRow select {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.mx .mxRow select,
+#hub .mx .mxRow select {
+  padding: 0 1px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  width: 100%;
+  margin: 0;
+  height: 26px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.mxArt,
+.mxRow button {
+  display: grid;
+  place-items: center;
+}
+.mxArt img,
+.mxArt b {
+  width: 21px;
+  height: 21px;
+  border-radius: 5px;
+}
+.mxArt b {
+  background: #ffffff18;
+  text-align: center;
+  line-height: 21px;
+}
+.mxRow button {
+  color: #ede8ff;
+  background: #ffffff0b;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+}
+.mxRow button:hover {
+  background: #ffffff25;
+}
+.mxRow button.silent {
+  color: #ffa3a3;
+  background: #ff758521;
+}
+.mxTrack {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.mxTrack i {
+  position: absolute;
+  bottom: -3px;
+  height: 2px;
+  max-width: 100%;
+  border-radius: 1px;
+  background: #71e1bc;
+  transition: width 0.14s linear;
+  pointer-events: none;
+}
+.mx .mxTrack input[type='range'],
+#hub .mx .mxTrack input[type='range'] {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  height: 17px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.mx output {
+  text-align: right;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.mx hr {
+  margin: 8px 0;
+  border: 0;
+  border-top: 1px solid #ffffff19;
+}
+.mx summary,
+.mx details label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  color: #c2b9d6;
+  padding: 8px 2px;
+}
+@container (max-width:290px) {
+  .mxRow {
+    grid-template-columns: 18px minmax(0, 1fr) minmax(0, 1fr) 31px 27px;
+    gap: 4px;
+    font-size: 11px;
+  }
+}

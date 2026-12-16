@@ -4,11 +4,11 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'"
+      content="default-src 'self'; img-src 'self' data: https://i.scdn.co https://*.scdn.co; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'"
     />
     <title>Myrix • Overlay</title>
     <link rel="stylesheet" href="overlay.css" />
-  </head>
+  <link rel="stylesheet" href="mix.css"></head>
   <body>
     <nav aria-label="Widgets">
       <img src="../../assets/logo.svg" alt="Myrix" /><time></time><span id="tabs"></span
@@ -18,7 +18,7 @@
     <section id="sound">
       <main>
         <div id="outputs">Lecture des volumes…</div>
-        <div id="apps"></div>
+
       </main>
     </section>
     <section id="metrics">
@@ -40,10 +40,10 @@
       </main>
     </section>
     <section id="music">
-      <main><div id="transport"></div></main>
+      <main><div id="song"></div><div id="transport"></div></main>
     </section>
     <aside role="status" hidden></aside>
-    <script src="icons.js"></script>
+    <script src="icons.js"></script><script src="mix.js"></script>
     <script src="overlay.js"></script>
   </body>
 </html>

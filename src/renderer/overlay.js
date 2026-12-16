@@ -1,14 +1,4 @@
 const $ = (q) => document.querySelector(q);
-Object.assign(ICONS, {
-  volume: '<path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14"/>',
-  off: '<path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/>',
-  mic: '<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3"/>',
-  music:
-    '<path d="M9 17V5l12-2v12"/><ellipse cx="6" cy="17" rx="3" ry="2.5"/><ellipse cx="18" cy="15" rx="3" ry="2.5"/>',
-  next: '<path d="M5 5l11 7-11 7zM19 5v14"/>',
-  previous: '<path d="M19 5 8 12l11 7zM5 5v14"/>',
-  playPause: '<path d="M3 5l10 7-10 7zM16 6v12m5-12v12"/>',
-});
 const widgets = {
   sound: ['volume', 'Mélangeur'],
   metrics: ['activity', 'Performances'],
@@ -48,8 +38,8 @@ function draw() {
     room = height - top - 18,
     small = width < 610;
   const defaults = {
-    sound: [pad, top, wide, Math.min(560, room - 156)],
-    music: [pad, top + Math.min(560, room - 156) + 14, wide, 140],
+    sound: [pad, top, wide, Math.min(390, room - 195)],
+    music: [pad, top + Math.min(390, room - 195) + 14, wide, 178],
     metrics: [x, top, wide, 268],
     clips: [x, top + 282, wide, 204],
   };
@@ -117,83 +107,7 @@ function installWidgets() {
     button('next', 'next', 'Piste suivante');
   window.onresize = draw;
 }
-let rows = [],
-  mixing = false,
-  controlsBusy = 0,
-  queue = Promise.resolve();
-function channel(d) {
-  const i = rows.indexOf(d),
-    label = escapeText(d.name);
-  return `<div class="bar"><button class="${d.mute ? 'muted' : ''}" title="${d.mute ? 'Réactiver' : 'Couper'} · ${label}" data-mute="${i}">${icon(d.mute ? 'off' : d.kind === 'Capture' ? 'mic' : 'volume', 16)}</button><input type="range" min="0" max="100" aria-label="${label}" data-volume="${i}" value="${d.volume}"><output>${d.volume}%</output></div>`;
-}
-function renderMixer(list) {
-  rows = list;
-  const group = (kind, title) => {
-    const devices = rows.filter((d) => d.kind === kind);
-    const active = devices.find((d) => d.main) || devices[0];
-    if (!active) return '<p>' + title + ' indisponible</p>';
-    return `<small>${title}</small><select aria-label="${title}" data-choose>${devices.map((d) => `<option value="${rows.indexOf(d)}" ${d === active ? 'selected' : ''}>${escapeText(d.name)}</option>`).join('')}</select>${channel(active)}`;
-  };
-  $('#outputs').innerHTML = group('Render', 'Sortie') + group('Capture', 'Microphone');
-  const apps = rows
-    .filter((d) => d.kind === 'App')
-    .sort((a, b) => Number(/^discord/i.test(b.name)) - Number(/^discord/i.test(a.name)));
-  $('#apps').innerHTML =
-    '<div class="line"><small>Applications</small>' +
-    button('refresh', 'refresh', 'Actualiser') +
-    '</div>' +
-    (apps.map((d) => '<b>' + escapeText(d.name) + '</b>' + channel(d)).join('') || 'Aucune session audio');
-}
-async function refresh(force = false) {
-  if (
-    mixing ||
-    controlsBusy ||
-    $('#sound').hidden ||
-    (!force && $('#sound').contains(document.activeElement))
-  )
-    return;
-  mixing = true;
-  try {
-    const list = await window.panel('mixer');
-    if (
-      !controlsBusy &&
-      (force || !$('#sound').contains(document.activeElement)) &&
-      (!rows.length || JSON.stringify(list) !== JSON.stringify(rows))
-    )
-      renderMixer(list);
-  } catch (e) {
-    if (!rows.length)
-      $('#outputs').innerHTML = 'Mélangeur indisponible. ' + button('refresh', 'refresh', 'Réessayer');
-  } finally {
-    mixing = false;
-  }
-}
-function change(d, patch) {
-  controlsBusy++;
-  queue = queue
-    .then(() => window.panel('mixer', { id: d.id, ...patch }))
-    .then((list) => {
-      if (controlsBusy === 1 && !$('#sound input:active') && !$('#sound select:focus')) {
-        const focus = document.activeElement?.dataset.volume;
-        renderMixer(list);
-        if (focus != null) $('#sound [data-volume="' + focus + '"]')?.focus({ preventScroll: true });
-      }
-    })
-    .catch(report)
-    .finally(() => {
-      controlsBusy--;
-    });
-}
-$('#sound').oninput = (e) => {
-  if (e.target.type === 'range') e.target.nextElementSibling.textContent = e.target.value + '%';
-};
-$('#sound').onchange = (e) => {
-  const t = e.target;
-  if (t.matches('select')) {
-    t.blur();
-    change(rows[t.value], { choose: true });
-  } else if (t.matches('input')) change(rows[t.dataset.volume], { volume: +t.value });
-};
+const mixerWidget = compactMix.mount($('#outputs'), { call: window.panel, error: report });
 const samples = [];
 let mode;
 async function pulse() {
@@ -260,23 +174,17 @@ document.onclick = async (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   const key = b.dataset.action;
-  if (b.dataset.mute != null) {
-    const d = rows[b.dataset.mute];
-    b.disabled = true;
-    change(d, { mute: !d.mute });
-    return queue.finally(() => (b.disabled = false));
-  }
   if (!key) return;
   if (Object.hasOwn(widgets, key)) {
     const el = $('#' + key);
     layout[key] = { ...layout[key], hidden: !el.hidden };
     el.style.zIndex = ++z;
     persist();
-    if (key === 'sound') refresh(true);
+    if (key === 'sound') mixerWidget.refresh();
     return;
   }
-  if (key === 'refresh') return refresh(true);
-  if (['play', 'next', 'previous'].includes(key)) return run('media', key);
+
+  if (['play', 'next', 'previous'].includes(key)) return musicKey(key);
   b.disabled = true;
   try {
     await window.panel(key);
@@ -288,6 +196,29 @@ document.onclick = async (e) => {
     b.disabled = false;
   }
 };
+let spotifyState = null;
+async function musicInfo() {
+  if ($('#music').hidden) return;
+  try {
+    spotifyState = await window.panel('spotify', 'now');
+    const song = spotifyState?.song;
+    $('#song').innerHTML = song?.title
+      ? (song.image ? `<img src="${escapeText(song.image)}" alt="">` : '') +
+        `<div><b>${escapeText(song.title)}</b><span>${escapeText(song.artist)}</span></div>`
+      : '';
+  } catch {
+    spotifyState = null;
+    $('#song').textContent = '';
+  }
+}
+async function musicKey(key) {
+  if (!spotifyState) return run('media', key);
+  await run('spotify', key === 'play' ? (spotifyState.playing ? 'pause' : 'play') : key);
+  setTimeout(musicInfo, 450);
+}
+musicInfo();
+setInterval(musicInfo, 6000);
+
 installWidgets();
 window
   .panel('state')
@@ -299,8 +230,7 @@ window
     draw();
     const tick = () => pulse().catch(report);
     tick();
-    refresh();
+
     setInterval(tick, 1000);
-    setInterval(refresh, 6000);
   })
   .catch(report);

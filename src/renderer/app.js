@@ -1433,6 +1433,7 @@ async function init() {
   applyLook();
   go('home');
 
+  gameChanged();
   api.on('games:updated', (list) => {
     S.games = list;
     bgCurrent = null;
@@ -1441,6 +1442,7 @@ async function init() {
   });
   api.on('state:running', (ids) => {
     S.running = ids;
+    gameChanged();
     renderChrome();
     renderPage();
   });

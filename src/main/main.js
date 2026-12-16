@@ -603,7 +603,7 @@ function applySettings(prev = {}) {
 function ipc() {
   const h = (ch, fn) => ipcMain.handle(ch, (_e, ...args) => fn(...args));
 
-  video = require('./video')({ h, data, send, notify, captures, gameRunningName, fileSafe });
+  video = require('./video')({ h, data, send, notify, captures, gameRunningName, fileSafe,overlayToast });
   h('art:choices', (id) =>
     (data.artResolved[id]?.choices || []).map((u) => ({
       src: isWeb(u) ? imgcache.local(u) : fileUrl(u),
@@ -708,8 +708,10 @@ function ipc() {
   h('settings:set', (patch) => {
     const prev = { ...data.settings };
     Object.assign(data.settings, patch);
-    if ((prev.eqSystem || data.settings.eqSystem) && ['eq', 'eqCustom', 'eqSystem'].some((k) => k in patch)) {
+    if(patch.stickProfiles)pc.syncPad();
+    if ((prev.eqSystem || data.settings.eqSystem) && ['eq', 'eqCustom', 'eqSystem','eqEnabled'].some((k) => k in patch)) {
       try {
+        if(patch.eqSystem===true&&!pc.eqState().linked)throw Error('Profil non relié');
         pc.eqFile();
       } catch {
         Object.assign(data.settings, prev);
@@ -787,7 +789,8 @@ function ipc() {
     return data.settings;
   });
   h('captures:screenshot', () => takeScreenshot());
-  h('captures:recordState', (on) => {
+  h('captures:recordState', (on,replay) => {
+    if(replay)return overlayToast(on?'Clips prêts · '+data.settings.replayKey:'Clips en pause');
     overlayToast(on ? 'Enregistrement démarré' : 'Enregistrement terminé');
   });
   h('sys:stats', systemStats);

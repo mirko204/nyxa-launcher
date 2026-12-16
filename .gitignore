@@ -4,3 +4,6 @@ dist/
 .DS_Store
 /native/ffmpeg.exe
 /native/process-audio.exe
+/native/ViGEmClient.dll
+/native/sticks.exe
+/.pad-build/

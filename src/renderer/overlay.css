@@ -44,7 +44,6 @@ button,
 .data,
 #transport,
 #tabs,
-.bar,
 .stat {
   display: flex;
   align-items: center;
@@ -103,7 +102,6 @@ button:disabled {
 }
 nav button,
 header button,
-.bar button,
 #transport button {
   padding: 0;
   width: 34px;
@@ -179,21 +177,6 @@ select {
 option {
   background: #241f32;
 }
-.bar {
-  margin: 4px 0 10px;
-}
-.bar button {
-  background: #ffffff0a;
-  margin-left: -3px;
-}
-.bar button.muted {
-  background: #ff83831c;
-  color: #ff9797;
-}
-.bar output {
-  width: 32px;
-  text-align: right;
-}
 input {
   width: 0;
   flex: 1;
@@ -201,18 +184,6 @@ input {
   cursor: pointer;
   height: 16px;
   margin: 0;
-}
-#apps:not(:empty) {
-  border-top: 1px solid #ffffff18;
-  padding-top: 14px;
-}
-#apps b {
-  font-weight: 600;
-  display: block;
-  margin-top: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .data {
   margin-bottom: 13px;
@@ -312,4 +283,28 @@ aside {
 }
 #transport .primary:hover {
   background: #e2d9ff;
+}
+#song:not(:empty) {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+#song img {
+  width: 36px;
+  height: 36px;
+}
+#song div {
+  min-width: 0;
+}
+#song b,
+#song span {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#song span {
+  color: #d0ccdb;
+  font-size: 11px;
 }

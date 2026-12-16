@@ -516,3 +516,27 @@ body .lib-tools {
 #hub #bands output{order:-1;text-align:center;font-size:12px;font-weight:650}
 #hub .audio-stack select{max-width:min(100%,215px)}
 #hub .audio-stack .mix{margin-top:20px}
+.stickplot{display:block;width:min(100%,182px);margin:auto}
+.keydots{display:flex;align-items:center;gap:8px;font-size:12px;margin:12px 0 0}
+.keydots i{display:block;width:9px;height:9px;border-radius:50%;background:white}
+.keydots i:last-of-type{background:#bc7aff;margin-left:12px}
+.coords{white-space:pre-line;text-align:center;font-size:12px;line-height:1.75;font-variant-numeric:tabular-nums;color:#d4cbeb}
+.coords:first-line{color:white}
+#pressed{min-height:16px}
+.spPlayer,.spSong,.spItem,.spProgress{display:flex;align-items:center;gap:14px}
+.spProgress{padding:14px 0;font-size:12px}
+#hub #volMusic{max-width:95px}
+#hub #seekMusic{max-width:none;flex:1}
+.spPlayer,.spItem{justify-content:space-between}
+.spPlayer{flex-wrap:wrap}
+.spSong,.spSong div{min-width:0}
+.spSong b,.spSong small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.spSong b{font-size:14px;margin-bottom:4px}
+.spSong img{width:44px;height:44px;object-fit:contain}
+.spPlayer img{width:76px;height:76px}
+.spItem{padding:9px 0;border-bottom:1px solid #ffffff18}
+#spotify hr{border:0;border-top:1px solid #ffffff1a;margin:22px 0}
+#spotify code{display:block;padding:10px 0;user-select:text}
+#spList{margin-top:16px}
+
+.padHead{grid-column:1/-1}.padHead .hf{gap:12px}.padHead .keydots{margin:12px 0 5px}#pressed{margin-left:auto}

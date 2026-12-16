@@ -1,8 +1,10 @@
-# Myrix 0.6.0
+# Myrix 0.7.0
 
 Lis [le guide de cette édition](GUIDE-MYRIX.md) avant de démarrer. Les sections historiques ci-dessous décrivent le projet antérieur.
 
 ## Reproduire la version
+
+Le module manette utilise XInput et la bibliothèque cliente x64 ViGEmClient. La préparation Windows vérifie l’archive npm vigemclient 1.5.3 avant d’extraire la DLL, les en-têtes et la bibliothèque d’import. Le pilote ViGEmBus ne fait pas partie de cette distribution. Les tests de quantification natifs s’exécutent pendant la compilation Windows.
 
 Le module Windows de capture audio par application se compile avec Visual Studio Build Tools, C++ x64 et un SDK Windows 11 récent. Il est inclus dans la version installable. Le développement sans Visual Studio reste possible en mode audio global.
 
