@@ -52,8 +52,43 @@ static bool config(std::string& line,Settings& l,Settings& r,unsigned& revision)
     }
     return line.size()<512;
 }
+static void phase(const char* name){
+    printf("phase %s\n",name);fflush(stdout);
+}
+// Require an unambiguous source before creating a second XInput device.
+static int selectSource(unsigned live,unsigned pressed){
+    if(live==15)return -8;
+    if(!live)return -2;
+    unsigned candidates=(live&(live-1)) ? (live&pressed) : live;
+    for(int i=0;i<4;i++)if(candidates==(1u<<i))return i;
+    return -6;
+}
+static int findSource(){
+    DWORD started=GetTickCount();
+    bool choosing=false;
+    phase("wake");
+    for(;;){
+        unsigned live=0,pressed=0;
+        XINPUT_STATE pad{};
+        for(DWORD i=0;i<4;i++){
+            if(XInputGetState(i,&pad)!=ERROR_SUCCESS)continue;
+            live|=1u<<i;
+            if(pad.Gamepad.wButtons&XINPUT_GAMEPAD_A)pressed|=1u<<i;
+        }
+        int source=selectSource(live,pressed);
+        if(source>=0){physical=DWORD(source);return 0;}
+        if(source==-8)return 8;
+        if(!choosing&&source==-6){
+            phase("choose");choosing=true;started=GetTickCount();
+        }
+        if(GetTickCount()-started>=(choosing?10000u:3000u))return -source;
+        Sleep(25);
+    }
+}
 int main(int argc,char** argv){
     if(argc==2 && !strcmp(argv[1],"--test")){
+        if(selectSource(0,0)!=-2||selectSource(4,0)!=2||selectSource(5,0)!=-6||
+           selectSource(5,5)!=-6||selectSource(5,4)!=2||selectSource(15,1)!=-8)return 1;
         for(int bits=8;bits<=12;bits++){
             std::set<SHORT> xs,ys;
             for(int i=-32768;i<=32767;i++){
@@ -67,16 +102,17 @@ int main(int argc,char** argv){
         return x||y;
     }
     XINPUT_STATE state{};
-    int count=0;
-    for(DWORD i=0;i<4;i++)if(XInputGetState(i,&state)==ERROR_SUCCESS){physical=i;count++;}
-    if(count!=1)return 2;
+    int sourceError=findSource();
+    if(sourceError)return sourceError;
+    phase("driver");
     auto client=vigem_alloc();
     if(!client||!VIGEM_SUCCESS(vigem_connect(client)))return 3;
     auto target=vigem_target_x360_alloc();
     if(!target||!VIGEM_SUCCESS(vigem_target_add(client,target)))return 4;
+    phase("verify");
     ULONG slot=4;
-    for(int i=0;i<40;i++){
-        if(VIGEM_SUCCESS(vigem_target_x360_get_user_index(client,target,&slot))&&slot<4&&slot!=physical)break;
+    for(int i=0;i<60;i++){
+        if(VIGEM_SUCCESS(vigem_target_x360_get_user_index(client,target,&slot))&&slot<4&&slot!=physical&&XInputGetState(slot,&state)==ERROR_SUCCESS)break;
         slot=4;Sleep(50);
     }
     if(slot>=4)return 5;
@@ -111,7 +147,7 @@ int main(int argc,char** argv){
                 observed=a;published=sent;
             }
         }
-        if(XInputGetState(physical,&state)!=ERROR_SUCCESS){result=2;break;}
+        if(XInputGetState(physical,&state)!=ERROR_SUCCESS){result=7;break;}
         XUSB_REPORT report{};
         static_assert(sizeof(report)==sizeof(state.Gamepad));
         memcpy(&report,&state.Gamepad,sizeof(report));

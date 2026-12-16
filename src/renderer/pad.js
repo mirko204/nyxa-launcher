@@ -25,7 +25,7 @@ function padOptions() {
       btn('rumble', 'Vibrer', 'gamepad'),
       btn('testReset', 'Effacer', 'refresh'),
     ) +
-    '<div id="pad-state"></div><div class="keydots"><i></i> Position brute <i></i> Sortie calculée<span id="pressed"></span></div></div>' +
+    '<div id="pad-state" role="status"></div><div class="keydots"><i></i> Position brute <i></i> Sortie calculée<span id="pressed"></span></div></div>' +
     padValues()
       .map((p, i) =>
         card(
@@ -75,17 +75,20 @@ function showLevels(st, i) {
   if (!st.levels) {
     const selected = padValues()[i].bits;
     const message =
-      st.pending && !st.unavailable
-        ? 'Vérification de la sortie Windows…'
-        : st.unavailable
-          ? 'Lecture Windows indisponible'
-          : (selected ? 2 ** selected + ' niveaux possibles · ' : '') + 'Sortie Windows inactive';
+      st.error ||
+      (st.unavailable
+        ? 'Lecture Windows indisponible'
+        : st.pending
+          ? st.phase || 'Connexion…'
+          : (selected ? 2 ** selected + ' niveaux possibles · ' : '') + 'Clique sur « Activer la sortie »');
+    box.classList.toggle('padError', Boolean(st.error || st.unavailable));
     if (box.dataset.key !== message) {
       box.dataset.key = message;
       box.textContent = message;
     }
     return;
   }
+  box.classList.remove('padError');
   const total = 2 ** bits;
   const label = bits ? bits + ' bits · ' + total + ' niveaux' : 'XInput natif';
   const grid = label + '/' + st.revision;
@@ -126,20 +129,36 @@ function padInfo(st) {
   const el = $('#pad-state');
   if (!el) return;
   const connected = st.active || st.pending;
-  const a = st.active
-    ? 'Xbox ' + (st.slot + 1) + ' · ' + (gameById(st.game)?.name || 'Profil global')
+  const a =
+    st.error ||
+    (st.unavailable
+      ? 'Lecture Windows indisponible'
+      : st.active
+        ? 'XInput ' +
+          (st.source + 1) +
+          ' → Xbox virtuelle ' +
+          (st.slot + 1) +
+          ' · ' +
+          (gameById(st.game)?.name || 'Profil global')
+        : st.pending
+          ? st.phase || 'Connexion…'
+          : 'Sortie en jeu · XInput et ViGEmBus');
+  const label = st.active
+    ? 'Déconnecter'
     : st.pending
-      ? st.unavailable
-        ? 'Sortie non vérifiée'
-        : 'Connexion…'
-      : st.error || 'Une manette XInput et ViGEmBus requis';
-  if (el.dataset.state !== a) {
-    el.dataset.state = a;
-    el.innerHTML = row(
-      a,
-      btn('padToggle', connected ? 'Déconnecter' : 'Activer la sortie', 'gamepad', !connected),
-    );
+      ? 'Annuler'
+      : st.error
+        ? 'Réessayer'
+        : 'Activer la sortie';
+  const key = [a, label, st.hint].join('|');
+  if (el.dataset.state !== key) {
+    el.dataset.state = key;
+    el.classList.toggle('padError', Boolean(st.error || st.unavailable));
+    const help = st.reason === 'driver' ? btn('padDriver', 'Page officielle ViGEmBus', 'external') : '';
+    el.innerHTML =
+      row(a, flex(help, btn('padToggle', label, 'gamepad', !connected))) + (st.hint ? note(st.hint) : '');
   }
+
   for (let i = 0; i < 2; i++) showLevels(st, i);
 }
 let padRequest = 0;

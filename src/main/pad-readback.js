@@ -33,6 +33,7 @@ function meter(bits, revision) {
       });
       sample = { source, slot, axes, levels, bits, revision };
       last = now;
+      return true;
     },
     snapshot(now = performance.now()) {
       if (!sample || now - last > 750) return null;

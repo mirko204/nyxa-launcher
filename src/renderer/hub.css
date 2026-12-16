@@ -557,3 +557,8 @@ body .lib-tools {
 .levelAxis strong { font-size: 17px; color: #fff; margin-left: 4px; }
 #hub .levelAxis small { margin-left: auto; font-size: 12px; }
 .levelAxis canvas { width: 100%; display: block; margin-top: 4px; }
+
+#pad-state.padError .hr > span, .levels.padError { color: #ffcd99; }
+#pad-state .hint { margin: 0 0 8px; }
+#pad-state .hf { margin: 0; }
+.levels.padError { border-color: #ffbc733d; }

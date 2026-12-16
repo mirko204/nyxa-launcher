@@ -860,6 +860,8 @@ hub.addEventListener(
         return padUpdate('clear');
       case 'padReset':
         return editPad('padReset');
+      case 'padDriver':
+        return api['app:openExternal']('https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0');
       case 'padToggle':
         return padUpdate(padStatus.active || padStatus.pending ? 'stop' : 'start');
       case 'rumble': {
