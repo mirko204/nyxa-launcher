@@ -140,7 +140,34 @@ body.reduce-motion *::after {
   object-fit: cover;
 }
 
-body.animated .bg-layer.on {
+/* Le fond flou prolonge la bannière. Seul ce fond peut zoomer. */
+.bg-layer.framed {
+  inset: 0;
+  background-size: 0 0;
+}
+.bg-layer.framed::before {
+  content: '';
+  position: absolute;
+  inset: -42px;
+  background-image: inherit;
+  background-position: center;
+  background-size: cover;
+  filter: blur(38px) brightness(0.54);
+}
+.game-art {
+  position: absolute;
+  left: 50%;
+  top: 20%;
+  transform: translate(-50%, -20%);
+  width: min(100vw, 100vh * var(--ratio));
+  height: min(100vh, 100vw / var(--ratio));
+  object-fit: contain;
+  mask-image: linear-gradient(transparent, black 9%, black 72%, transparent),
+    linear-gradient(90deg, transparent, black 5%, black 95%, transparent);
+  mask-composite: intersect;
+}
+body.animated:not(.ingame) .bg-layer.framed.on::before,
+body.animated .bg-layer.on:not(.framed) {
   animation: kenburns 38s ease-in-out infinite alternate;
 }
 @keyframes kenburns {

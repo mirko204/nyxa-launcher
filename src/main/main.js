@@ -224,6 +224,7 @@ function publicGame(g) {
   for (const k of ['hero', 'logo']) if (a[k]) a[k] = isWeb(a[k]) ? imgcache.local(a[k]) : fileUrl(a[k]);
   const tile = o.tile || g.art.tile;
   const heroSrc = tile || (o.hero && !/\.(webm|mp4)$/i.test(o.hero) ? o.hero : g.art.hero);
+  a.frame = o.frame === 'fill' ? 'fill' : 'fit';
   a.branded = !!tile;
   a.tile = tile ? (isWeb(tile) ? imgcache.local(tile) : fileUrl(tile)) : null;
   a.thumb = heroSrc ? imgcache.thumbOf(isWeb(heroSrc) ? heroSrc : fileUrl(heroSrc), 1100) : null;
@@ -660,6 +661,7 @@ function ipc() {
   });
   h('games:resetImages', (id) => {
     const o = data.overrides[id] || {};
+    delete o.frame;
     delete o.cover;
     delete o.tile;
     delete o.hero;

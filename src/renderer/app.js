@@ -195,16 +195,24 @@ function updateBackground() {
       if (!url) gen = g;
     }
   }
-  const key = url || (gen ? `gen:${gen.id}` : 'none');
+  const frame = s.background === 'game' && selected()?.art.frame !== 'fill';
+  const key = url ? JSON.stringify([url, frame]) : (gen ? `gen:${gen.id}` : 'none');
   if (key === bgCurrent) return;
   bgCurrent = key;
 
-  const show = (html, css) => {
+  const show = (html, css, image) => {
     const next = bgFront === 'a' ? 'b' : 'a';
     const el = $(`#bg-${next}`);
     const old = $(`#bg-${bgFront}`);
     el.innerHTML = html || '';
+    el.classList.toggle('framed', !!image);
     el.style.backgroundImage = css || '';
+    if (image) {
+      image.className = 'game-art';
+      image.alt = '';
+      image.style.setProperty('--ratio', image.naturalWidth / image.naturalHeight);
+      el.appendChild(image);
+    }
     requestAnimationFrame(() => {
       el.classList.add('on');
       old.classList.remove('on');
@@ -225,7 +233,7 @@ function updateBackground() {
   const g = selected();
   const tryLoad = (u, fb) => {
     const im = new Image();
-    im.onload = () => bgCurrent === key && show('', `url("${u}")`);
+    im.onload = () => bgCurrent === key && show('', `url("${u}")`, frame ? im : null);
     im.onerror = () => {
       if (bgCurrent !== key) return;
       if (s.background === 'custom') {

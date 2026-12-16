@@ -684,7 +684,8 @@ function content(tab) {
         true,
       );
     }
-    case 'art':
+    case 'art': {
+      const fit = g.art.frame !== 'fill';
       return (
         card(
           g.name,
@@ -694,10 +695,15 @@ function content(tab) {
             btn('pick:logo', 'Logo', 'sparkles'),
             btn('refreshart', 'Actualiser', 'refresh'),
             btn('resetart', 'Réinitialiser'),
-          ) + note('Choisis une image du catalogue ou importe ton propre fichier.'),
+          ) + note('Choisis une image du catalogue ou importe ton propre fichier.') +
+            (g.art.hero && !isVideo(g.art.hero) ? row('Cadrage du fond à l’accueil', flex(
+              btn('frame:fit', 'Image entière', null, fit),
+              btn('frame:fill', 'Remplir', null, !fit),
+            )) : ''),
           true,
         ) + '<div id="choices" class="wide"></div>'
       );
+    }
     case 'trim':
       return card(
         ui.clip.name,
@@ -937,6 +943,12 @@ hub.addEventListener(
         const music = k === 'music' ? await callPC('music', { id: g.id }) : null;
         if (music || k === 'unmusic') await save({ music });
         return redraw();
+      }
+      case 'frame': {
+        await save({ frame: v === 'fill' ? 'fill' : 'fit' });
+        updateBackground();
+        closeHub();
+        return;
       }
       case 'pick':
       case 'hero':
