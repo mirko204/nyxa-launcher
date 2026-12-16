@@ -1,4 +1,18 @@
-const { app, BrowserWindow, ipcMain, shell, dialog, Tray, Menu, nativeImage, globalShortcut, desktopCapturer, session, screen, Notification } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  shell,
+  dialog,
+  Tray,
+  Menu,
+  nativeImage,
+  globalShortcut,
+  desktopCapturer,
+  session,
+  screen,
+  Notification,
+} = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -19,7 +33,24 @@ const ROOT = path.join(__dirname, '..', '..');
 const ICON = path.join(ROOT, 'assets', 'icon.png');
 
 app.setName(APP_NAME);
-if (process.platform === 'win32') app.setAppUserModelId('com.mirko.myrix');
+const preview = app.isPackaged && fs.existsSync(path.join(process.resourcesPath, 'portable.txt'));
+if (preview) {
+  const original = app.getPath('userData'),
+    dest = path.join(app.getPath('appData'), 'Myrix-0.5');
+  fs.mkdirSync(dest, { recursive: true });
+  app.setPath('userData', dest);
+  app.setPath('sessionData', dest);
+  const file = 'myrix-data.json';
+  if (!fs.existsSync(path.join(dest, file))) {
+    try {
+      const previous = JSON.parse(fs.readFileSync(path.join(original, file), 'utf8'));
+      previous.settings = { ...previous.settings, openAtLogin: false, startMinimized: false, consoleMode: false };
+      fs.writeFileSync(path.join(dest, file), JSON.stringify(previous), { flag: 'wx' });
+    } catch {}
+  }
+}
+
+if (process.platform === 'win32') app.setAppUserModelId(preview ? 'com.mirko.myrix.preview' : 'com.mirko.myrix');
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -40,6 +71,8 @@ let tray = null;
 let quitting = false;
 let games = [];
 let tracker = null;
+let pc, video;
+const { chooseArt, profile } = require('./core');
 
 /* ---------------- Fenêtre ---------------- */
 
@@ -62,18 +95,26 @@ function createWindow() {
       backgroundThrottling: false,
     },
   });
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.loadFile(path.join(ROOT, 'src', 'renderer', 'index.html'));
   win.once('ready-to-show', () => {
-    if (!startHidden) win.show();
+    if (data.settings.consoleMode) win.setFullScreen(true);
+    if (!startHidden || data.settings.consoleMode) win.show();
   });
   win.on('maximize', () => send('win:maximized', true));
   win.on('unmaximize', () => send('win:maximized', false));
   win.on('close', (e) => {
+    pc?.closeOverlay();
+    if (!quitting && video?.active()) {
+      e.preventDefault();
+      win.hide();
+      return;
+    }
     if (!quitting && data.settings.closeToTray) {
       e.preventDefault();
       win.hide();
       // La croix cache seulement Myrix : c'est le bon moment pour installer une mise à jour prête
-      if (update.state === 'ready' && !tracker?.runningIds().length) installUpdateNow();
+      updates?.apply();
     }
   });
   // Les liens externes s'ouvrent dans le navigateur, pas dans le launcher
@@ -84,7 +125,9 @@ function createWindow() {
 }
 
 function showWindow() {
-  if (!win) return;
+  if (!win || quitting) return;
+  updates?.open();
+  if (quitting) return;
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
@@ -109,7 +152,7 @@ function createTray() {
           app.quit();
         },
       },
-    ])
+    ]),
   );
   tray.on('click', showWindow);
 }
@@ -122,7 +165,7 @@ function notify(title, body, { system = false } = {}) {
   data.notifications = data.notifications.slice(0, 60);
   store.save();
   send('notify', n);
-  if (system && Notification.isSupported() && (!win || !win.isFocused())) {
+  if (system && !data.settings.dnd && !pc?.quiet() && Notification.isSupported() && (!win || !win.isFocused())) {
     new Notification({ title, body, icon: ICON, silent: true }).show();
   }
 }
@@ -131,7 +174,7 @@ function notify(title, body, { system = false } = {}) {
 let toastWin = null;
 function overlayToast(text) {
   const pos = data.settings.captureNotify;
-  if (pos === 'off') return;
+  if (data.settings.dnd || pc?.quiet() || pos === 'off') return;
   const { workArea } = screen.getPrimaryDisplay();
   const w = 320;
   const h = 64;
@@ -179,7 +222,10 @@ function publicGame(g) {
   delete a.fallback;
   delete a.cover;
   for (const k of ['hero', 'logo']) if (a[k]) a[k] = isWeb(a[k]) ? imgcache.local(a[k]) : fileUrl(a[k]);
-  const heroSrc = o.hero || g.art.hero;
+  const tile = o.tile || g.art.tile;
+  const heroSrc = tile || (o.hero && !/\.(webm|mp4)$/i.test(o.hero) ? o.hero : g.art.hero);
+  a.branded = !!tile;
+  a.tile = tile ? (isWeb(tile) ? imgcache.local(tile) : fileUrl(tile)) : null;
   a.thumb = heroSrc ? imgcache.thumbOf(isWeb(heroSrc) ? heroSrc : fileUrl(heroSrc), 1100) : null;
   const ownMs = data.sessions.filter((s) => s.gameId === g.id).reduce((t, s) => t + (s.end - s.start), 0);
   const lastOwn = data.sessions.filter((s) => s.gameId === g.id).reduce((t, s) => Math.max(t, s.end), 0);
@@ -193,6 +239,9 @@ function publicGame(g) {
     playMs: Math.max(ownMs, (g.importedMinutes || 0) * 60000),
     lastPlayed: Math.max(g.lastPlayed || 0, lastOwn),
     favorite: !!o.favorite,
+    pc: profile(o.pc),
+    collection: o.collection || '',
+    music: o.music || null,
     hidden: !!o.hidden,
     art: a,
     canOpenFolder: !!g.installDir,
@@ -223,7 +272,7 @@ async function autoRescan() {
 async function scanGames() {
   games = await detectAll(data.customGames);
   // Mode démo pour tester l'interface sans Windows : MYRIX_DEMO=chemin/vers/demo.js
-  if (process.env.MYRIX_DEMO) games = require(process.env.MYRIX_DEMO)(data);
+  if (!app.isPackaged && process.env.MYRIX_DEMO) games = require(process.env.MYRIX_DEMO)(data);
   detectedArt = Object.fromEntries(games.map((g) => [g.id, g.art || {}]));
   applyResolvedArt();
   enrichArt(); // en arrière-plan
@@ -233,20 +282,26 @@ async function scanGames() {
 // Images officielles de chaque jeu, vérifiées une à une et gardées sur le disque.
 // Ordre : fichiers de Steam sur le PC, catalogue Epic, boutique Steam, jaquettes éditeur (Twitch).
 const isWeb = (u) => typeof u === 'string' && /^https:\/\//.test(u);
-const ART_VERSION = 4;
+const ART_VERSION = 6;
 let detectedArt = {};
 
 function applyResolvedArt() {
   data.artResolved ||= {};
   for (const g of games) {
     const r = data.artResolved[g.id];
-    g.art = r && r.v === ART_VERSION ? { hero: r.hero, logo: r.logo } : {};
+    g.art = r ? { hero: r.hero, logo: r.logo, tile: r.tile } : {};
   }
 }
 
 let enriching = null;
 function enrichArt() {
-  if (!enriching) enriching = resolveAllArt().finally(() => (enriching = null));
+  if (!enriching) {
+    const snapshot = games.map((g) => g.id).join();
+    enriching = resolveAllArt().finally(() => {
+      enriching = null;
+      if (snapshot !== games.map((g) => g.id).join()) enrichArt();
+    });
+  }
   return enriching;
 }
 
@@ -258,9 +313,9 @@ async function resolveAllArt() {
 
   // Jeux hors Steam : on cherche s'ils existent aussi sur Steam (mêmes images officielles)
   for (const g of todo) {
-    if (g.platform !== 'steam' && !g.artAppId) {
+    if (g.platform !== 'steam' && !g.artAppId && !art.officialArt(g.name).hero) {
       const hit = await art.findSteamApp(g.name, data.artCache);
-      if (hit) {
+      if (hit?.exact) {
         g.artAppId = hit.id;
         g.artExact = hit.exact;
       }
@@ -276,11 +331,15 @@ async function resolveAllArt() {
     // minWidth : on refuse les images trop petites (elles seraient floues en plein écran)
     const pick = async (list, minWidth = 0) => {
       for (const u of list.filter(Boolean)) {
-        const file = isWeb(u) ? await imgcache.download(u) : fs.existsSync(u.replace(/^file:\/\//, '')) ? u.replace(/^file:\/\//, '') : null;
+        const file = isWeb(u)
+          ? await imgcache.download(u)
+          : fs.existsSync(u.replace(/^file:\/\//, ''))
+            ? u.replace(/^file:\/\//, '')
+            : null;
         if (!file) continue;
         if (minWidth) {
           const { width } = nativeImage.createFromBuffer(fs.readFileSync(file)).getSize();
-          if (width && width < minWidth) continue;
+          if (!width || width < minWidth) continue;
         }
         return u;
       }
@@ -289,8 +348,20 @@ async function resolveAllArt() {
     // Fond plein écran : visuel horizontal officiel, du plus grand au plus petit
     const local = [det.hero].filter((u) => u && !isWeb(u));
     const launcherWeb = g.platform === 'steam' ? [] : [det.hero].filter(isWeb); // ex. catalogue Epic 2560x1440
-    const heroList = [...launcherWeb, ...(off.hero || []), ...s.hero, ...local, ...[det.hero].filter(isWeb), ...s.wide];
-    const hero = await pick(heroList, 1280);
+    const heroList = [
+      ...(off.hero || []),
+      ...local,
+      ...s.hero,
+      ...launcherWeb,
+      ...[det.hero].filter(isWeb),
+      ...s.wide,
+    ];
+    const tilePromise = pick([...(off.tile || []), ...(s.tile || []), det.fallback, ...launcherWeb], 400);
+    const [hero, tile] = await Promise.all([pick(heroList, 1280), tilePromise]);
+    if (hero) {
+      g.art.hero = hero;
+      g.art.tile = tile;
+    }
     const otherEdition = g.platform !== 'steam' && g.artExact === false;
     let logo = await pick([...(off.logo || []), det.logo, ...(otherEdition ? [] : s.logo)]);
     if (!logo) logo = await pick([await art.wikiLogo(g.name, data.artCache)]);
@@ -298,16 +369,23 @@ async function resolveAllArt() {
     if (!logo && short !== g.name) logo = await pick([await art.wikiLogo(short, data.artCache)]);
     const prev = data.artResolved[g.id];
     // En cas de coupure réseau, on garde ce qu'on avait trouvé avant
-    data.artResolved[g.id] = hero || logo || !prev ? { v: ART_VERSION, t: Date.now(), hero, logo } : { ...prev, t: Date.now() };
+    data.artResolved[g.id] = {
+      v: ART_VERSION,
+      t: Date.now(),
+      ...chooseArt({ hero, logo, tile }, prev),
+      choices: [
+        ...new Set([...heroList, ...(off.tile || []), ...(s.tile || []), det.fallback].filter(Boolean)),
+      ].slice(0, 14),
+    };
     const r = data.artResolved[g.id];
-    g.art = { hero: r.hero, logo: r.logo };
+    g.art = { hero: r.hero, logo: r.logo, tile: r.tile };
   };
 
   // 4 jeux à la fois, et l'interface est prévenue au fur et à mesure
   const queue = [...todo];
   let last = 0;
   const worker = async () => {
-    for (let g; (g = queue.shift()); ) {
+    for (let g; (g = queue.shift());) {
       await resolveOne(g).catch(() => {});
       if (Date.now() - last > 800) {
         last = Date.now();
@@ -316,6 +394,7 @@ async function resolveAllArt() {
     }
   };
   await Promise.all([worker(), worker(), worker(), worker()]);
+  applyResolvedArt();
   store.save();
   send('games:updated', gameList());
 }
@@ -325,14 +404,27 @@ function launchGame(id) {
   if (!g) return false;
   const l = g.launch;
   if (l.type === 'url') {
-    shell.openExternal(l.url + (data.settings.silentLaunch && l.silentParam ? l.silentParam : ''));
+    shell
+      .openExternal(l.url + (data.settings.silentLaunch && l.silentParam ? l.silentParam : ''))
+      .catch((e) => notify('Lancement impossible', e.message));
+  } else if (/\.(lnk|url)$/i.test(l.path)) {
+    shell.openPath(l.path).then((error) => {
+      if (error) notify('Lancement impossible', error);
+    });
   } else {
-    const child = spawn(l.path, l.args || [], { cwd: l.cwd || path.dirname(l.path), detached: true, stdio: 'ignore' });
+    const child = spawn(l.path, l.args || [], {
+      cwd: l.cwd || path.dirname(l.path),
+      detached: true,
+      stdio: 'ignore',
+    });
     child.on('error', (e) => notify('Lancement impossible', `${g.name} : ${e.message}`));
     child.unref();
   }
   notify('Lancement', `${publicGame(g).name} démarre…`);
-  if (data.settings.minimizeOnLaunch && win) setTimeout(() => win.minimize(), 1500);
+  if (data.settings.minimizeOnLaunch && win)
+    setTimeout(() => {
+      if (win && !win.isDestroyed()) win.minimize();
+    }, 1500);
   setTimeout(() => tracker?.tick(), 8000);
   return true;
 }
@@ -350,7 +442,10 @@ const stamp = () => new Date().toISOString().slice(0, 19).replace('T', '_').repl
 
 async function takeScreenshot() {
   const d = screen.getPrimaryDisplay();
-  const size = { width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor) };
+  const size = {
+    width: Math.round(d.size.width * d.scaleFactor),
+    height: Math.round(d.size.height * d.scaleFactor),
+  };
   const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
   const src = sources.find((s) => s.display_id === String(d.id)) || sources[0];
   if (!src) return null;
@@ -366,27 +461,37 @@ async function takeScreenshot() {
 
 function registerShortcuts() {
   globalShortcut.unregisterAll();
+  for (const [key, fn] of [
+    [data.settings.overlayKey || 'Ctrl+Shift+Space', () => pc.overlay()],
+    [data.settings.replayKey || 'F10', () => send('video:replay')],
+  ]) {
+    try {
+      if (!globalShortcut.register(key, fn)) notify('Raccourci indisponible', key);
+    } catch {}
+  }
   const { screenshotKey, recordKey } = data.settings;
   try {
-    if (screenshotKey) globalShortcut.register(screenshotKey, () => takeScreenshot());
+    if (screenshotKey && !globalShortcut.register(screenshotKey, () => takeScreenshot()))
+      notify('Raccourci indisponible', screenshotKey);
   } catch {}
   try {
-    if (recordKey) globalShortcut.register(recordKey, () => send('record:toggle'));
+    if (recordKey && !globalShortcut.register(recordKey, () => send('record:toggle')))
+      notify('Raccourci indisponible', recordKey);
   } catch {}
 }
 
 /* ---------------- Mises à jour ---------------- */
 
 // Les nouvelles versions publiées dans les Releases GitHub s'installent toutes seules
+let updates;
 let update = { state: 'idle', version: null };
 function setUpdate(patch) {
   update = { ...update, ...patch };
   send('update:state', update);
 }
 function checkUpdates() {
-  if (!app.isPackaged) return setUpdate({ state: 'dev' });
-  setUpdate({ state: 'checking' });
-  autoUpdater.checkForUpdates().catch(() => setUpdate({ state: 'error' }));
+  if (updates) updates.check();
+  else if (!app.isPackaged || preview) setUpdate({ state: 'dev' });
 }
 // Installation silencieuse (sans fenêtre d'installation), puis Myrix se relance
 function installUpdateNow() {
@@ -407,43 +512,36 @@ function relaunchAfterUpdate() {
     `Start-Sleep 4; if (-not (Get-Process Myrix -EA 0)) { Start-Process '${exe}' }`;
   try {
     spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', script], {
-      detached: true, stdio: 'ignore', windowsHide: true,
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
     }).unref();
   } catch {}
 }
 
-// La 0.2.7 a pu s'installer dans un second dossier (Programs\myrix-launcher).
-// Une fois Myrix lancé depuis son vrai dossier, on retire cette copie en trop.
-function removeStaleInstall() {
-  if (process.platform !== 'win32' || !app.isPackaged) return;
-  const programs = path.join(process.env.LOCALAPPDATA || '', 'Programs');
-  const stale = path.join(programs, 'myrix-launcher');
-  if (path.dirname(process.execPath).toLowerCase() === stale.toLowerCase()) return;
-  setTimeout(() => {
-    fs.promises.rm(stale, { recursive: true, force: true }).catch(() => {});
-  }, 20000);
-}
-
 function setupUpdates() {
   const logFile = path.join(app.getPath('userData'), 'updater.log');
-  const log = (lvl) => (...a) => {
-    try { fs.appendFileSync(logFile, `${new Date().toISOString()} ${lvl} ${a.map(String).join(' ')}\n`); } catch {}
-  };
+  const log =
+    (lvl) =>
+    (...a) => {
+      try {
+        fs.appendFileSync(logFile, `${new Date().toISOString()} ${lvl} ${a.map(String).join(' ')}\n`);
+      } catch {}
+    };
   autoUpdater.logger = { info: log('info'), warn: log('warn'), error: log('error'), debug: () => {} };
-  autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
-  autoUpdater.on('update-available', (i) => {
-    setUpdate({ state: 'downloading', version: i.version });
-    notify('Mise à jour', `Myrix ${i.version} est en cours de téléchargement`);
+  updates = require('./updates')({
+    updater: autoUpdater,
+    busy: () => quitting || tracker?.busy || !!tracker?.runningIds().length || video?.busy(),
+    install: installUpdateNow,
+    publish: (patch) => {
+      setUpdate(patch);
+      if (patch.state === 'downloading' && patch.version)
+        notify('Mise à jour', `Myrix ${patch.version} est en cours de téléchargement`);
+      if (patch.state === 'ready')
+        notify('Mise à jour prête', `Myrix ${patch.version} est prêt à être installé.`);
+    },
   });
-  autoUpdater.on('update-not-available', () => setUpdate({ state: 'latest' }));
-  autoUpdater.on('download-progress', (p) => setUpdate({ state: 'downloading', percent: Math.round(p.percent) }));
-  autoUpdater.on('update-downloaded', (i) => {
-    setUpdate({ state: 'ready', version: i.version });
-    notify('Mise à jour prête', `Myrix ${i.version} s’installera quand tu fermeras Myrix`, { system: true });
-  });
-  autoUpdater.on('error', () => setUpdate({ state: 'error' }));
-  checkUpdates();
+  updates.open();
   setInterval(checkUpdates, 30 * 60 * 1000);
 }
 
@@ -476,11 +574,25 @@ function systemStats() {
 
 function applySettings(prev = {}) {
   const s = data.settings;
-  if (app.isPackaged && prev.openAtLogin !== s.openAtLogin) {
-    app.setLoginItemSettings({ openAtLogin: s.openAtLogin, args: ['--hidden'] });
+  if (
+    process.platform === 'win32' &&
+    app.isPackaged &&
+    (prev.openAtLogin !== s.openAtLogin || prev.consoleMode !== s.consoleMode)
+  ) {
+    app.setLoginItemSettings({
+      ...(preview ? { name: 'MyrixPreview05' } : {}),
+      openAtLogin: s.openAtLogin,
+      args: s.consoleMode ? [] : ['--hidden'],
+    });
   }
   if (prev.pollSeconds !== s.pollSeconds) tracker?.start(s.pollSeconds);
-  if (prev.screenshotKey !== s.screenshotKey || prev.recordKey !== s.recordKey) registerShortcuts();
+  if (
+    prev.overlayKey !== s.overlayKey ||
+    prev.replayKey !== s.replayKey ||
+    prev.screenshotKey !== s.screenshotKey ||
+    prev.recordKey !== s.recordKey
+  )
+    registerShortcuts();
 }
 
 /* ---------------- IPC ---------------- */
@@ -488,6 +600,29 @@ function applySettings(prev = {}) {
 function ipc() {
   const h = (ch, fn) => ipcMain.handle(ch, (_e, ...args) => fn(...args));
 
+  video = require('./video')({ h, data, send, notify, captures, gameRunningName, fileSafe });
+  h('art:choices', (id) =>
+    (data.artResolved[id]?.choices || []).map((u) => ({
+      src: isWeb(u) ? imgcache.local(u) : fileUrl(u),
+      name: isWeb(u) ? new URL(u).hostname : 'PC',
+    })),
+  );
+  h('art:set', (id, i, kind) => {
+    const source = data.artResolved[id]?.choices?.[i];
+    if (source && ['tile', 'hero'].includes(kind)) {
+      (data.overrides[id] ||= {})[kind] = source;
+      store.save();
+    }
+    return gameList();
+  });
+  h('art:refresh', async (id) => {
+    if (enriching) await enriching;
+    if (data.artResolved[id]) data.artResolved[id].t = 0;
+    const g = games.find((x) => x.id === id);
+    if (g?.steamAppId) delete data.artCache['assets:' + g.steamAppId];
+    await enrichArt();
+    return gameList();
+  });
   h('state:get', () => ({
     settings: data.settings,
     profile: data.profile,
@@ -508,12 +643,17 @@ function ipc() {
     return gameList();
   });
   h('games:pickImage', async (id, kind) => {
+    if (!['hero', 'logo', 'tile'].includes(kind)) return null;
     const r = await dialog.showOpenDialog(win, {
       title: 'Choisir une image',
       properties: ['openFile'],
-      filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif'] }, { name: 'Vidéos', extensions: ['mp4', 'webm'] }],
+      filters: [
+        { name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif'] },
+        { name: 'Vidéos', extensions: ['mp4', 'webm'] },
+      ],
     });
     if (r.canceled || !r.filePaths[0]) return null;
+    if (kind !== 'hero' && /\.(webm|mp4)$/i.test(r.filePaths[0])) return null;
     data.overrides[id] = { ...(data.overrides[id] || {}), [kind]: r.filePaths[0] };
     store.save();
     return gameList();
@@ -521,6 +661,7 @@ function ipc() {
   h('games:resetImages', (id) => {
     const o = data.overrides[id] || {};
     delete o.cover;
+    delete o.tile;
     delete o.hero;
     delete o.logo;
     store.save();
@@ -637,20 +778,12 @@ function ipc() {
   h('captures:recordState', (on) => {
     overlayToast(on ? 'Enregistrement démarré' : 'Enregistrement terminé');
   });
-  h('captures:saveRecording', (buf) => {
-    const dir = captures.myrixFolders().video;
-    fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, `${fileSafe(gameRunningName())}_${stamp()}.webm`);
-    fs.writeFileSync(file, Buffer.from(buf));
-    notify('Clip enregistré', path.basename(file));
-    send('captures:changed');
-    return file;
-  });
-
   h('sys:stats', systemStats);
   h('update:get', () => update);
   h('update:check', () => checkUpdates());
-  h('update:install', () => installUpdateNow());
+  h('update:install', () => {
+    if (!updates?.apply() && !quitting) notify('Mise à jour différée', 'Termine ta partie, ta capture ou ton export puis rouvre Myrix.');
+  });
 
   h('win:minimize', () => win.minimize());
   h('win:maximize', () => (win.isMaximized() ? win.unmaximize() : win.maximize()));
@@ -668,23 +801,40 @@ app.whenReady().then(async () => {
   imgcache.init();
   // Enregistrement de l'écran : on donne l'écran principal + le son du PC
   session.defaultSession.setDisplayMediaRequestHandler(async (_req, cb) => {
-    const sources = await desktopCapturer.getSources({ types: ['screen'] });
-    cb({ video: sources[0], audio: process.platform === 'win32' ? 'loopback' : undefined });
+    const src = await video.pick().catch(() => null);
+    cb(
+      src
+        ? { video: src, audio: _req.audioRequested && process.platform === 'win32' ? 'loopback' : undefined }
+        : {},
+    );
   });
 
   ipc();
   createWindow();
+  pc = require('./pc')({
+    h: (ch, fn) => ipcMain.handle(ch, (_e, ...args) => fn(...args)),
+    data,
+    store,
+    win,
+    stats: systemStats,
+    send,
+    notify,
+    getGames: () => games,
+  });
   createTray();
 
   tracker = new Tracker({
     getGames: () => games,
     store,
-    onStart: (id) => {
+    onStart: (id, exe) => {
+      pc.start(id, exe);
       const g = games.find((x) => x.id === id);
       send('state:running', tracker.runningIds());
       if (g) notify('En jeu', `${publicGame(g).name} est lancé`);
     },
     onStop: (id, ms) => {
+      pc.stop(id);
+      send('pc:sessions', data.sessions);
       const g = games.find((x) => x.id === id);
       send('state:running', tracker.runningIds());
       send('games:updated', gameList());
@@ -699,20 +849,42 @@ app.whenReady().then(async () => {
   await scanGames();
   if (!data.welcomed) {
     data.welcomed = true;
-    notify('Bienvenue', `${games.length} jeu${games.length > 1 ? 'x' : ''} détecté${games.length > 1 ? 's' : ''} sur ton PC`);
+    notify(
+      'Bienvenue',
+      `${games.length} jeu${games.length > 1 ? 'x' : ''} détecté${games.length > 1 ? 's' : ''} sur ton PC`,
+    );
   }
   send('games:updated', gameList());
   tracker.start(data.settings.pollSeconds);
   registerShortcuts();
-  setupUpdates();
+  if (app.isPackaged && !preview) setupUpdates();
+  else setUpdate({ state: 'dev' });
   // Jeux installés ou désinstallés : la bibliothèque se met à jour toute seule
   setInterval(autoRescan, 2 * 60 * 1000);
   win?.on('focus', () => autoRescan());
-  removeStaleInstall();
-  applySettings({ pollSeconds: data.settings.pollSeconds, screenshotKey: data.settings.screenshotKey, recordKey: data.settings.recordKey });
+
+  applySettings({
+    ...data.settings,
+    pollSeconds: data.settings.pollSeconds,
+    screenshotKey: data.settings.screenshotKey,
+    recordKey: data.settings.recordKey,
+  });
 });
 
-app.on('before-quit', () => {
+let cleaned = false,
+  cleaning = false;
+app.on('before-quit', (event) => {
+  if (!cleaned && pc) {
+    event.preventDefault();
+    if (cleaning) return;
+    cleaning = true;
+    quitting = true;
+    Promise.allSettled([pc.shutdown(), video.finish()]).finally(() => {
+      cleaned = true;
+      app.quit();
+    });
+    return;
+  }
   quitting = true;
   tracker?.stop();
   store.flush();

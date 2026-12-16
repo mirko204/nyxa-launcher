@@ -30,7 +30,7 @@ const STRINGS = {
 
     'lib.title': 'Bibliothèque',
     'lib.sub': '{n} jeux installés',
-    'lib.rescan': 'Rechercher les jeux',
+    'lib.rescan': 'Détecter les jeux',
     'lib.scanning': 'Recherche…',
     'lib.scanDone': 'Bibliothèque à jour',
     'lib.add': 'Ajouter un jeu',
@@ -196,7 +196,7 @@ const STRINGS = {
     'upd.downloading': 'Téléchargement de la version {v}… {p} %',
     'upd.ready': 'La version {v} est prête. Elle s’installera à la fermeture, ou tout de suite avec le bouton.',
     'upd.error': 'Impossible de vérifier les mises à jour pour l’instant.',
-    'upd.dev': 'Les mises à jour automatiques marchent dans la version installée.',
+    'upd.dev': 'Cette édition se met à jour manuellement.',
     'upd.check': 'Vérifier',
     'upd.install': 'Redémarrer et mettre à jour',
 
@@ -414,7 +414,7 @@ const STRINGS = {
     'upd.downloading': 'Downloading version {v}… {p}%',
     'upd.ready': 'Version {v} is ready. It installs when you close Myrix, or now with the button.',
     'upd.error': 'Could not check for updates right now.',
-    'upd.dev': 'Automatic updates work in the installed version.',
+    'upd.dev': 'This edition uses manual updates.',
     'upd.check': 'Check',
     'upd.install': 'Restart and update',
 

@@ -25,7 +25,11 @@ const S = {
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const esc = (s) =>
+  String(s ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
 
 /* ---------------- Formats ---------------- */
 
@@ -40,7 +44,9 @@ function fmtDur(ms, short = false) {
 function fmtSize(b) {
   if (!b) return null;
   const go = b / 1024 ** 3;
-  return go >= 1 ? `${go.toFixed(go >= 10 ? 0 : 1)} ${t('unit.gb')}` : `${Math.round(b / 1024 ** 2)} ${t('unit.mb')}`;
+  return go >= 1
+    ? `${go.toFixed(go >= 10 ? 0 : 1)} ${t('unit.gb')}`
+    : `${Math.round(b / 1024 ** 2)} ${t('unit.mb')}`;
 }
 function startOfDay(d = Date.now()) {
   const x = new Date(d);
@@ -53,7 +59,11 @@ function fmtWhen(ts) {
   if (days <= 0) return t('when.today');
   if (days === 1) return t('when.yesterday');
   if (days < 7) return t('when.daysAgo', { n: days });
-  return new Date(ts).toLocaleDateString(S.settings.language, { day: 'numeric', month: 'short', year: days > 300 ? 'numeric' : undefined });
+  return new Date(ts).toLocaleDateString(S.settings.language, {
+    day: 'numeric',
+    month: 'short',
+    year: days > 300 ? 'numeric' : undefined,
+  });
 }
 function fmtTime(ts) {
   return new Date(ts).toLocaleTimeString(S.settings.language, { hour: '2-digit', minute: '2-digit' });
@@ -77,6 +87,10 @@ const platName = (p) => (p === 'custom' ? t('plat.custom') : PLATFORMS[p] || p);
 function visibleGames() {
   const s = S.settings;
   let list = S.games.filter((g) => !g.hidden && (!s.hideNeverPlayed || g.playMs > 0 || g.favorite));
+  if (s.sort === 'manual') {
+    const ranks = new Map((s.order || []).map((id, i) => [id, i]));
+    return list.sort((a, b) => (ranks.get(a.id) ?? 1e6) - (ranks.get(b.id) ?? 1e6));
+  }
   const by = {
     recent: (a, b) => b.lastPlayed - a.lastPlayed || a.name.localeCompare(b.name),
     time: (a, b) => b.playMs - a.playMs || a.name.localeCompare(b.name),
@@ -98,7 +112,8 @@ function hue(str) {
 // Fond d'un jeu (visuel officiel horizontal), ou un dégradé à ses couleurs s'il n'en a pas
 function artBg(g) {
   const src = g.art.thumb || g.art.hero;
-  if (src) return `<img class="art-bg" src="${esc(src)}" data-gen="${esc(g.id)}" decoding="async" draggable="false" alt="">`;
+  if (src)
+    return `<img class="art-bg" src="${esc(src)}" data-gen="${esc(g.id)}" decoding="async" draggable="false" alt="">`;
   const h = hue(g.name);
   return `<span class="art-bg gen" style="background:radial-gradient(120% 140% at 80% 10%,hsl(${h} 70% 42%),transparent 60%),linear-gradient(135deg,hsl(${(h + 50) % 360} 60% 22%),#0b0714)"></span>`;
 }
@@ -128,14 +143,18 @@ document.addEventListener(
     }
     if (img.dataset.gen) {
       const g = gameById(img.dataset.gen);
-      if (g) img.outerHTML = artBg({ ...g, art: { ...g.art, hero: null } });
+      if (g) {
+        if (g.art.branded && !img.parentElement.classList.contains('game-ico'))
+          img.insertAdjacentHTML('afterend', artLogo(g, img.closest('.tile') ? 'tile-logo' : 'tab-logo'));
+        img.outerHTML = artBg({ ...g, art: {} });
+      }
     } else if (img.dataset.logoText) {
       img.outerHTML = `<span class="${img.className} as-text">${esc(img.dataset.logoText)}</span>`;
     } else if (img.dataset.logo) {
       img.outerHTML = `<h1 class="hero-title">${esc(img.dataset.logo)}</h1>`;
     }
   },
-  true
+  true,
 );
 
 /* ---------------- Apparence ---------------- */
@@ -147,6 +166,7 @@ function hexToRgb(hex) {
 function applyLook() {
   const s = S.settings;
   const r = document.documentElement.style;
+  r.setProperty('--panelOpacity', (s.glass || 75) / 100);
   r.setProperty('--accent', s.accent);
   r.setProperty('--accent-rgb', hexToRgb(s.accent));
   r.setProperty('--blur', `${s.blur}px`);
@@ -188,6 +208,7 @@ function updateBackground() {
     requestAnimationFrame(() => {
       el.classList.add('on');
       old.classList.remove('on');
+      old.querySelector('video')?.pause();
     });
     bgFront = next;
   };
@@ -195,7 +216,10 @@ function updateBackground() {
   if (!url) {
     if (!gen) return show('', '');
     const h = hue(gen.name);
-    return show('', `radial-gradient(70% 80% at 70% 30%, hsl(${h} 70% 40%), transparent 70%), radial-gradient(60% 70% at 30% 70%, hsl(${(h + 60) % 360} 70% 30%), #0b0714 75%)`);
+    return show(
+      '',
+      `radial-gradient(70% 80% at 70% 30%, hsl(${h} 70% 40%), transparent 70%), radial-gradient(60% 70% at 30% 70%, hsl(${(h + 60) % 360} 70% 30%), #0b0714 75%)`,
+    );
   }
   if (isVideo(url)) return show(`<video src="${esc(url)}" autoplay muted loop playsinline></video>`);
   const g = selected();
@@ -203,6 +227,11 @@ function updateBackground() {
     const im = new Image();
     im.onload = () => bgCurrent === key && show('', `url("${u}")`);
     im.onerror = () => {
+      if (bgCurrent !== key) return;
+      if (s.background === 'custom') {
+        show('', '');
+        return;
+      }
       if (fb) tryLoad(fb, null);
       else if (g) {
         bgCurrent = null;
@@ -226,15 +255,18 @@ const NAV = [
 
 function renderChrome() {
   $('#nav').innerHTML = NAV.map(
-    ([id, ic, label]) => `<button class="nav-btn ${S.page === id ? 'active' : ''}" data-go="${id}" data-tip="${esc(t(label))}">${icon(ic, 17)}</button>`
+    ([id, ic, label]) =>
+      `<button class="nav-btn ${S.page === id ? 'active' : ''}" data-go="${id}" data-tip="${esc(t(label))}">${icon(ic, 17)}</button>`,
   ).join('');
   $('#search-btn').innerHTML = icon('search', 16);
   $('#search-btn').dataset.tip = t('top.search');
   const unread = S.notifications.filter((n) => !n.read).length;
-  $('#notif-btn').innerHTML = `${icon('bell', 16)}${unread ? `<span>${unread}</span>` : ''}${S.running.length ? '<span class="dot"></span>' : ''}`;
+  $('#notif-btn').innerHTML =
+    `${icon('bell', 16)}${unread ? `<span>${unread}</span>` : ''}${S.running.length ? '<span class="dot"></span>' : ''}`;
   $('#notif-btn').dataset.tip = t('top.notifications');
   const p = S.profile;
-  $('#avatar-btn').innerHTML = `${p.avatar ? `<img src="${esc(p.avatar)}" alt="">` : esc((p.name || '?')[0].toUpperCase())}<span class="status"></span>`;
+  $('#avatar-btn').innerHTML =
+    `${p.avatar ? `<img src="${esc(p.avatar)}" alt="">` : esc((p.name || '?')[0].toUpperCase())}<span class="status"></span>`;
   $('#win-min').innerHTML = icon('minus', 14);
   $('#win-close').innerHTML = icon('x', 14);
   setMaxIcon(false);
@@ -266,7 +298,7 @@ function heroHTML(g) {
   const logo = g.art.logo
     ? `<img class="hero-logo" src="${esc(g.art.logo)}" data-logo="${esc(g.name)}" alt="${esc(g.name)}">`
     : `<h1 class="hero-title ${g.name.length > 14 ? 'long' : ''}">${esc(g.name)}</h1>`;
-  return `<div class="hero-dot"></div>
+  return `
       ${logo}
       <div class="hero-meta">
         <span>${icon('clock', 14)} ${g.playMs ? fmtDur(g.playMs) : t('meta.notPlayed')}</span>
@@ -284,16 +316,23 @@ function heroHTML(g) {
 }
 
 function gameTab(x, selectedId) {
-  return `<button class="tab ${x.id === selectedId ? 'selected' : ''}" data-select="${esc(x.id)}" title="${esc(x.name)}">
+  return `<button draggable="true" class="tab ${x.id === selectedId ? 'selected' : ''}" data-select="${esc(x.id)}" title="${esc(x.name)}">
       ${artBg(x)}
       <span class="tab-shade"></span>
-      ${artLogo(x, 'tab-logo')}
+      ${x.art.branded ? '' : artLogo(x, 'tab-logo')}
       ${S.running.includes(x.id) ? `<span class="live">${t('home.live')}</span>` : ''}
       ${x.favorite ? `<span class="fav">${icon('star', 14)}</span>` : ''}
     </button>`;
 }
 
-const homeKey = (list) => S.settings.language + list.map((x) => `${x.id}|${x.art.thumb || ''}|${x.art.logo || ''}|${x.favorite ? 1 : 0}|${S.running.includes(x.id) ? 1 : 0}`).join(',');
+const homeKey = (list) =>
+  S.settings.language +
+  list
+    .map(
+      (x) =>
+        `${x.id}|${x.art.thumb || ''}|${x.art.logo || ''}|${x.favorite ? 1 : 0}|${S.running.includes(x.id) ? 1 : 0}`,
+    )
+    .join(',');
 
 function renderHome() {
   const el = $('#page-home');
@@ -349,7 +388,8 @@ function updateHome(animate = true, force = false) {
   const g = selected();
   if (!g) return;
   S.selectedId = g.id;
-  for (const c of document.querySelectorAll('#home-row .tab')) c.classList.toggle('selected', c.dataset.select === g.id);
+  for (const c of document.querySelectorAll('#home-row .tab'))
+    c.classList.toggle('selected', c.dataset.select === g.id);
   const hero = $('#page-home .hero');
   if (hero && (force || hero.getAttribute('key') !== g.id)) {
     hero.setAttribute('key', g.id);
@@ -393,7 +433,12 @@ function renderLibrary() {
   const all = visibleGames();
   const plats = [...new Set(all.map((g) => g.platform))];
   const q = S.libSearch.toLowerCase();
-  const list = all.filter((g) => (S.libFilter === 'all' || g.platform === S.libFilter) && (!q || g.name.toLowerCase().includes(q)));
+  const groups = [...new Set(all.map((g) => g.collection).filter(Boolean))];
+  const list = all
+    .filter((g) => !S.group || (S.group === '*' ? g.favorite : g.collection === S.group))
+    .filter(
+      (g) => (S.libFilter === 'all' || g.platform === S.libFilter) && (!q || g.name.toLowerCase().includes(q)),
+    );
   const hiddenCount = S.games.filter((g) => g.hidden).length;
 
   el.innerHTML = `<div class="panel-page"><div class="panel">
@@ -414,17 +459,18 @@ function renderLibrary() {
         ${['recent', 'time', 'az', 'size'].map((k) => `<button class="${S.settings.sort === k ? 'on' : ''}" data-set-sort="${k}">${t('sort.' + k)}</button>`).join('')}
       </div>
     </div>
+    <div class="subtools"><select id="group"><option value="">Toutes les collections</option><option value="*">★ Favoris</option>${groups.map((n) => '<option>' + esc(n) + '</option>').join('')}</select><select id="density"><option value="normal">Grille</option><option value="small">Compacte</option><option value="list">Liste</option></select></div>
     ${
       list.length
-        ? `<div class="lib-grid">${list
+        ? `<div class="lib-grid ${esc(S.settings.gridMode)}">${list
             .map(
               (g) => `<div class="lib-item">
-          <button class="tile" data-lib-open="${esc(g.id)}" title="${esc(g.name)}">${artBg(g)}<span class="tab-shade"></span>${artLogo(g, 'tile-logo')}
+          <button class="tile" data-lib-open="${esc(g.id)}" title="${esc(g.name)}">${artBg(g)}<span class="tab-shade"></span>${g.art.branded ? '' : artLogo(g, 'tile-logo')}
             ${S.running.includes(g.id) ? `<span class="live">${t('home.live')}</span>` : ''}
             <span class="hover-play"><span>${icon('play', 20)}</span></span></button>
           <div class="meta"><div class="n">${esc(g.name)}</div>
             <div class="p"><span>${esc(platName(g.platform))}</span>·<span>${g.playMs ? fmtDur(g.playMs, true) : t('meta.notPlayed')}</span></div></div>
-        </div>`
+        </div>`,
             )
             .join('')}</div>`
         : `<div class="empty-note">${t('lib.empty')}</div>`
@@ -432,6 +478,13 @@ function renderLibrary() {
     ${hiddenCount ? `<div class="empty-note"><button class="link-btn boxed" data-act="show-hidden">${t('lib.showHidden', { n: hiddenCount })}</button></div>` : ''}
   </div></div>`;
 
+  $('#group').value = S.group || '';
+  $('#group').onchange = (e) => {
+    S.group = e.target.value;
+    renderLibrary();
+  };
+  $('#density').value = S.settings.gridMode;
+  $('#density').onchange = (e) => setSetting({ gridMode: e.target.value });
   const input = $('#lib-search');
   input.addEventListener('input', () => {
     S.libSearch = input.value;
@@ -458,7 +511,13 @@ function renderCaptures() {
     loadCaptures();
     return;
   }
-  const items = S.captures.items.filter((i) => S.capFilter === 'all' || i.type === S.capFilter);
+  const items = S.captures.items
+    .filter(
+      (c) =>
+        (!S.favClips || S.settings.clipStars?.includes(c.path)) &&
+        (!S.capGame || c.name.toLowerCase().includes(S.capGame.toLowerCase())),
+    )
+    .filter((i) => S.capFilter === 'all' || i.type === S.capFilter);
   const rec = !!S.rec;
   el.innerHTML = `<div class="panel-page"><div class="panel">
     <div class="panel-head">
@@ -476,22 +535,34 @@ function renderCaptures() {
         <button class="btn btn-primary btn-sm" data-act="record">${icon('record', 14)} ${rec ? t('cap.stop') : t('cap.record')} <span class="badge grey">${esc(S.settings.recordKey)}</span></button>
       </div>
     </div>
+    <div class="subtools"><button class="btn btn-glass btn-sm" data-hub="record">${icon('video')} Replay et qualité</button><button class="btn btn-glass btn-sm" id="favclips">${S.favClips ? 'Toutes les captures' : '★ Favoris'}</button><select id="clipGame"><option value="">Tous les jeux</option>${S.games.map((g) => '<option>' + esc(g.name) + '</option>').join('')}</select><small>${fmtSize(items.reduce((a, c) => a + c.size, 0)) || '0 Mo'}</small></div>
     ${
       items.length
         ? `<div class="cap-grid">${items
             .map(
               (c, i) => `<button class="cap" data-cap="${i}">
           <div class="thumb">${
-            c.type === 'video' ? `<video src="${esc(c.url)}#t=1" preload="metadata" muted></video>` : `<img src="${esc(c.url)}" loading="lazy" alt="">`
+            c.type === 'video'
+              ? `<video src="${esc(c.url)}#t=1" preload="metadata" muted></video>`
+              : `<img src="${esc(c.url)}" loading="lazy" alt="">`
           }<span class="type">${icon(c.type === 'video' ? 'video' : 'image', 12)} ${t(c.type === 'video' ? 'cap.clip' : 'cap.shot')}</span></div>
           <div class="info"><div class="n">${esc(c.name)}</div><div class="d">${esc(c.folder)} · ${fmtWhen(c.time)} ${fmtTime(c.time)}</div></div>
-        </button>`
+        </button>`,
             )
             .join('')}</div>`
         : `<div class="empty-note">${t('cap.empty', { s: esc(S.settings.screenshotKey), r: esc(S.settings.recordKey) })}</div>`
     }
   </div></div>`;
   S.capView = items;
+  $('#clipGame').value = S.capGame || '';
+  $('#clipGame').onchange = (e) => {
+    S.capGame = e.target.value;
+    renderCaptures();
+  };
+  $('#favclips').onclick = () => {
+    S.favClips = !S.favClips;
+    renderCaptures();
+  };
 }
 
 function openCapture(c) {
@@ -503,7 +574,7 @@ function openCapture(c) {
     ${media}
     <div class="bar">
       <span class="n">${esc(c.name)}</span>
-      <button class="btn btn-glass btn-sm" data-cap-act="open">${icon('external', 14)} ${t('cap.open')}</button>
+      <button class="btn btn-glass btn-sm" data-cap-act="star">${S.settings.clipStars?.includes(c.path) ? '★' : '☆'}</button>${c.type === 'video' ? '<button class="btn btn-primary btn-sm" data-hub="trim">Découper / MP4</button>' : ''}<button class="btn btn-glass btn-sm" data-cap-act="open">${icon('external', 14)} ${t('cap.open')}</button>
       <button class="btn btn-glass btn-sm" data-cap-act="reveal">${icon('folder', 14)} ${t('cap.reveal')}</button>
       <button class="btn btn-glass btn-sm" data-cap-act="trash">${icon('trash', 14)} ${t('cap.trash')}</button>
       <button class="btn btn-glass btn-sm btn-circle" data-close>${icon('x', 16)}</button>
@@ -536,7 +607,13 @@ function renderSettings() {
   const el = $('#page-settings');
   const tab = S.settingsTab;
   const [, , titleKey] = TABS.find((x) => x[0] === tab);
-  const body = { activity: activityHtml, performance: performanceHtml, captures: captureSettingsHtml, appearance: appearanceHtml, system: systemHtml }[tab]();
+  const body = {
+    activity: activityHtml,
+    performance: performanceHtml,
+    captures: captureSettingsHtml,
+    appearance: appearanceHtml,
+    system: systemHtml,
+  }[tab]();
   el.innerHTML = `<div class="panel-page">
     <aside class="sidebar">
       ${TABS.map(([id, ic, l]) => `<button class="side-item ${tab === id ? 'active' : ''}" data-tab="${id}"><span class="ico">${icon(ic, 18)}</span>${t(l)}</button>`).join('')}
@@ -546,8 +623,15 @@ function renderSettings() {
         <h1>${t(titleKey)}</h1><span class="sub">${t(titleKey + '.sub')}</span>
         <div class="right"><button class="link-btn boxed" data-act="back">${t('common.back')}</button><button class="link-btn" data-go="home">${t('common.close')}</button></div>
       </div>
+      ${tab === 'activity' ? '' : '<input id="findSetting" class="text-input" placeholder="Filtrer les réglages de cette page">'}
       ${body}
     </div></div>`;
+  const filter = $('#findSetting');
+  if (filter)
+    filter.oninput = () => {
+      for (const r of $$('.setting', el))
+        r.style.display = r.textContent.toLowerCase().includes(filter.value.toLowerCase()) ? '' : 'none';
+    };
   if (tab === 'performance') startPerf();
   else stopPerf();
 }
@@ -577,7 +661,8 @@ function activityHtml() {
   const day = 86400000;
   const todayMs = playedIn(null, today);
   const yestMs = playedIn(null, today - day, today);
-  const daily = (n) => Array.from({ length: n }, (_, i) => playedIn(null, today - (n - 1 - i) * day, today - (n - 2 - i) * day));
+  const daily = (n) =>
+    Array.from({ length: n }, (_, i) => playedIn(null, today - (n - 1 - i) * day, today - (n - 2 - i) * day));
   const d7 = daily(7);
   const d30 = daily(30);
   const w7 = d7.reduce((a, b) => a + b, 0);
@@ -628,9 +713,9 @@ function activityHtml() {
         <span class="val">${fmtDur(top[0].ms)} · ${Math.round((top[0].ms / rangeTotal) * 100)}%</span></div>
       <div class="pill-chart">${top
         .map(
-          (x) => `<div class="pill-col"><span class="v">${fmtDur(x.ms, true)}</span>
-          <div class="tube"><div class="fill" style="height:${Math.max(14, (x.ms / maxMs) * 100)}%"></div></div>
-          ${gameIcon(x.g)}<span class="n">${esc(x.g.name)}</span></div>`
+          (x) => `<div class="pill-col"><span class="v">${fmtDur(x.ms)}</span>
+          <div class="tube"><div class="fill" style="height:${Math.max(1, (x.ms / maxMs) * 100)}%"></div></div>
+          ${gameIcon(x.g)}<span class="n">${esc(x.g.name)}</span></div>`,
         )
         .join('')}</div>
       <div class="total-bar">${icon('clock', 16)} ${t('act.rangeTotal')} <div class="track"></div> ${fmtDur(rangeTotal)}</div>`
@@ -641,7 +726,12 @@ function activityHtml() {
     .sort((a, b) => b.end - a.end)
     .slice(0, 8);
 
+  const year = new Date().getFullYear(),
+    allYear = S.sessions.filter((x) => x.start >= new Date(year, 0, 1).getTime()),
+    longest = allYear.reduce((m, x) => Math.max(m, x.end - x.start), 0);
   return `${cards}
+  <div class="card yearly"><h3>Activité sur 30 jours</h3><div class="days">${d30.map((ms, i) => `<i title="${new Date(today - (29 - i) * day).toLocaleDateString()} • ${fmtDur(ms)}" style="opacity:${0.1 + (0.9 * ms) / Math.max(...d30, 1)}"></i>`).join('')}</div>
+  ${year} · ${allYear.length} sessions · Moyenne ${fmtDur(allYear.reduce((a, s) => a + s.end - s.start, 0) / (allYear.length || 1))} · Record ${fmtDur(longest)} · 30 jours précédents ${fmtDur(playedIn(null, today - 59 * day, today - 29 * day))}</div>
     <div class="card chart-card">
       <div class="chart-head"><div><h3>${t('act.perGame')}</h3><div class="sub">${t('act.rangeSub', { t: fmtDur(rangeTotal) })}</div></div>
         <div class="seg">${['day', 'week', 'month', 'total'].map((k) => `<button class="${S.actRange === k ? 'on' : ''}" data-range="${k}">${t('range.' + k)}</button>`).join('')}</div></div>
@@ -653,7 +743,9 @@ function activityHtml() {
         ? recent
             .map((s) => {
               const g = gameById(s.gameId);
-              return g ? `<div class="s">${gameIcon(g)}<b>${esc(g.name)}</b><span class="badge grey">${fmtDur(s.end - s.start)}</span><span class="when">${fmtWhen(s.start)} · ${fmtTime(s.start)}</span></div>` : '';
+              return g
+                ? `<div class="s">${gameIcon(g)}<b>${esc(g.name)}</b><span class="badge grey">${fmtDur(s.end - s.start)}</span><span class="when">${s.frames ? s.frames.avg + ' FPS • 1 % low ' + (s.frames.low ?? '—') + ' · ' : ''}${s.metrics ? 'CPU ' + s.metrics.cpu + ' % · RAM max ' + s.metrics.ram + ' % · ' : ''}${fmtWhen(s.start)} · ${fmtTime(s.start)}</span></div>`
+                : '';
             })
             .join('')
         : `<div class="empty-note">${t('act.noSessions')}</div>`
@@ -664,7 +756,7 @@ function activityHtml() {
 
 let perfTimer = null;
 function performanceHtml() {
-  return `<div class="stat-cards" style="grid-template-columns:repeat(2,1fr)">
+  return `<button class="btn btn-glass btn-sm" data-hub="performance">Capteurs et profils du PC</button><div class="stat-cards" style="grid-template-columns:repeat(2,1fr)">
       <div class="card" style="display:flex;align-items:center;gap:24px;padding:22px">
         <div class="ring big" id="cpu-ring" style="--v:0" data-label="–"></div>
         <div><div class="label" style="font-weight:700">${t('perf.cpu')}</div><div class="desc" id="cpu-name" style="color:var(--muted);font-size:12px;margin-top:6px"></div></div>
@@ -675,10 +767,9 @@ function performanceHtml() {
       </div>
     </div>
     <div class="group-title">${t('perf.whilePlaying')}</div>
-    ${settingRow(t('sys.minimize'), t('sys.minimize.d'), toggle('minimizeOnLaunch'))}
     ${settingRow(t('perf.reduceMotion'), t('perf.reduceMotion.d'), toggle('reduceMotion'))}
     ${settingRow(t('perf.gpu'), t('perf.gpu.d'), toggle('disableGpu'))}
-    ${settingRow(t('sys.poll'), t('sys.poll.d'), seg('pollSeconds', [[5, '5 s'], [15, '15 s'], [30, '30 s']]))}`;
+    <button class="link-btn boxed" data-tab="system">Lancement et détection des jeux</button>`;
 }
 async function tickPerf() {
   const s = await api['sys:stats']();
@@ -691,7 +782,8 @@ async function tickPerf() {
   const ram = $('#ram-ring');
   ram.style.setProperty('--v', pct);
   ram.dataset.label = `${pct}%`;
-  $('#ram-txt').textContent = `${(s.ramUsed / 1024 ** 3).toFixed(1)} / ${(s.ramTotal / 1024 ** 3).toFixed(1)} ${t('unit.gb')}`;
+  $('#ram-txt').textContent =
+    `${(s.ramUsed / 1024 ** 3).toFixed(1)} / ${(s.ramTotal / 1024 ** 3).toFixed(1)} ${t('unit.gb')}`;
 }
 function startPerf() {
   stopPerf();
@@ -716,11 +808,12 @@ function captureSettingsHtml() {
     <div style="display:flex;gap:10px;align-items:center;margin:6px 0 10px">
       <button class="btn btn-primary btn-sm" data-act="record">${icon('record', 14)} ${S.rec ? t('cap.stop') : t('cap.record')}</button>
       <button class="btn btn-glass btn-sm" data-act="screenshot">${icon('image', 14)} ${t('cap.screenshot')}</button>
-      <span style="margin-left:auto;color:var(--muted);font-size:12px;display:flex;gap:6px;align-items:center">${icon('video', 14)} WebM VP9 · 60 ${t('cap.fps')} · ${t('cap.audio')}</span>
+      <span style="margin-left:auto;color:var(--muted);font-size:12px;display:flex;gap:6px;align-items:center">${icon('video', 14)} WebM · ${s.fps} ${t('cap.fps')} · ${t('cap.audio')}</span>
     </div>
     <div class="two-col">
       <div>
         <div class="group-title">${t('cap.shortcuts')}</div>
+        ${['overlayKey', 'replayKey'].map((k, i) => settingRow(i ? 'Replay' : 'Centre de contrôle', '', `<button class="keycap" data-key="${k}">${icon('keyboard', 14)} ${esc(s[k])}</button>`)).join('')}
         ${settingRow(t('cap.keyShot'), t('cap.keyShot.d'), `<button class="keycap" data-key="screenshotKey">${icon('keyboard', 14)} ${esc(s.screenshotKey)}</button>`)}
         ${settingRow(t('cap.keyRec'), t('cap.keyRec.d'), `<button class="keycap" data-key="recordKey">${icon('keyboard', 14)} ${esc(s.recordKey)}</button>`)}
         ${settingRow(t('cap.sound'), t('cap.sound.d'), toggle('captureSound'))}
@@ -728,13 +821,21 @@ function captureSettingsHtml() {
       <div>
         <div class="group-title">${t('cap.alerts')}</div>
         ${settingRow(t('cap.overlay'), t('cap.overlay.d'), '')}
-        <div style="margin:-4px 0 14px">${seg('captureNotify', [['top-left', t('pos.tl')], ['top-right', t('pos.tr')], ['bottom-right', t('pos.br')], ['off', t('pos.off')]])}</div>
+        <div style="margin:-4px 0 14px">${seg('captureNotify', [
+          ['top-left', t('pos.tl')],
+          ['top-right', t('pos.tr')],
+          ['bottom-right', t('pos.br')],
+          ['off', t('pos.off')],
+        ])}</div>
         <div class="group-title">${t('cap.folders')}</div>
         <div class="folder-list">${folders
           .map(
-            (f) => `<div class="f">${icon('folder', 14)}<span title="${esc(f)}">${esc(f)}</span>${
-              s.captureFolders.includes(f) ? `<button class="link-btn" data-rm-folder="${esc(f)}">${icon('x', 14)}</button>` : ''
-            }</div>`
+            (f) =>
+              `<div class="f">${icon('folder', 14)}<span title="${esc(f)}">${esc(f)}</span>${
+                s.captureFolders.includes(f)
+                  ? `<button class="link-btn" data-rm-folder="${esc(f)}">${icon('x', 14)}</button>`
+                  : ''
+              }</div>`,
           )
           .join('')}</div>
         <button class="btn btn-glass btn-sm" style="margin-top:12px" data-act="add-folder">${icon('plus', 14)} ${t('cap.addFolder')}</button>
@@ -754,15 +855,31 @@ function appearanceHtml() {
       t('app.accent'),
       t('app.accent.d'),
       `<div class="swatches">${ACCENTS.map((c) => `<button class="swatch ${s.accent === c ? 'on' : ''}" style="background:${c}" data-accent="${c}"></button>`).join('')}
-        <label class="swatch swatch-custom ${custom ? 'on' : ''}"><input type="color" id="accent-custom" value="${esc(s.accent)}"></label></div>`
+        <label class="swatch swatch-custom ${custom ? 'on' : ''}"><input type="color" id="accent-custom" value="${esc(s.accent)}"></label></div>`,
     )}
     <div class="group-title">${t('app.background')}</div>
     ${settingRow(
       t('app.bgPages'),
       t('app.bgPages.d'),
-      `${seg('background', [['game', t('app.bg.game')], ['deep', t('app.bg.deep')], ['custom', t('app.bg.custom')]])}`
+      `${seg('background', [
+        ['game', t('app.bg.game')],
+        ['deep', t('app.bg.deep')],
+        ['custom', t('app.bg.custom')],
+      ])}`,
     )}
-    ${s.background === 'custom' ? settingRow(t('app.bgFile'), esc(decodeURI(s.customBackground || '').split('/').pop() || '—'), `<button class="btn btn-glass btn-sm" data-act="pick-bg">${icon('image', 14)} ${t('app.choose')}</button>`) : ''}
+    ${
+      s.background === 'custom'
+        ? settingRow(
+            t('app.bgFile'),
+            esc(
+              decodeURI(s.customBackground || '')
+                .split('/')
+                .pop() || '—',
+            ),
+            `<button class="btn btn-glass btn-sm" data-act="pick-bg">${icon('image', 14)} ${t('app.choose')}</button>`,
+          )
+        : ''
+    }
     ${settingRow(t('app.blur'), t('app.blur.d'), slider('blur', 0, 60, 'px'))}
     ${settingRow(t('app.dim'), t('app.dim.d'), slider('dim', 0, 90, '%'))}
     <div class="group-title">${t('app.ui')}</div>
@@ -774,7 +891,7 @@ function appearanceHtml() {
       t('app.photo'),
       t('app.photo.d'),
       `<button class="avatar" data-act="pick-avatar" style="width:44px;height:44px">${S.profile.avatar ? `<img src="${esc(S.profile.avatar)}" alt="">` : esc((S.profile.name || '?')[0])}</button>
-       <button class="btn btn-glass btn-sm" data-act="pick-avatar">${t('app.choose')}</button>`
+       <button class="btn btn-glass btn-sm" data-act="pick-avatar">${t('app.choose')}</button>`,
     )}`;
 }
 
@@ -783,13 +900,35 @@ function appearanceHtml() {
 function systemHtml() {
   const hidden = S.games.filter((g) => g.hidden).length;
   return `<div class="group-title">${t('sys.language')}</div>
-    ${settingRow(t('sys.language'), t('sys.language.d'), seg('language', [['fr', 'Français'], ['en', 'English']]))}
+    ${settingRow(
+      t('sys.language'),
+      t('sys.language.d'),
+      seg('language', [
+        ['fr', 'Français'],
+        ['en', 'English'],
+      ]),
+    )}
     <div class="group-title">${t('sys.library')}</div>
-    ${settingRow(t('sys.sort'), t('sys.sort.d'), seg('sort', ['recent', 'time', 'az', 'size'].map((k) => [k, t('sort.' + k)])))}
+    ${settingRow(
+      t('sys.sort'),
+      t('sys.sort.d'),
+      seg(
+        'sort',
+        ['recent', 'time', 'az', 'size'].map((k) => [k, t('sort.' + k)]),
+      ),
+    )}
     ${settingRow(t('sys.hideNever'), t('sys.hideNever.d'), toggle('hideNeverPlayed'))}
     ${settingRow(t('sys.silent'), t('sys.silent.d'), toggle('silentLaunch'))}
     ${settingRow(t('sys.minimize'), t('sys.minimize.d'), toggle('minimizeOnLaunch'))}
-    ${settingRow(t('sys.poll'), t('sys.poll.d'), seg('pollSeconds', [[5, '5 s'], [15, '15 s'], [30, '30 s']]))}
+    ${settingRow(
+      t('sys.poll'),
+      t('sys.poll.d'),
+      seg('pollSeconds', [
+        [5, '5 s'],
+        [15, '15 s'],
+        [30, '30 s'],
+      ]),
+    )}
     ${settingRow(t('sys.rescan'), t('sys.rescan.d', { n: S.games.length }), `<button class="btn btn-glass btn-sm" data-act="rescan">${icon('refresh', 14)} ${t('lib.rescan')}</button><button class="btn btn-glass btn-sm" data-act="add-game">${icon('plus', 14)} ${t('lib.add')}</button>`)}
     ${hidden ? settingRow(t('sys.hidden'), t('sys.hidden.d', { n: hidden }), `<button class="btn btn-glass btn-sm" data-act="show-hidden">${t('sys.unhide')}</button>`) : ''}
     <div class="group-title">${t('sys.startup')}</div>
@@ -803,7 +942,7 @@ function systemHtml() {
       t('upd.' + (S.update?.state || 'idle'), { v: esc(S.update?.version || ''), p: S.update?.percent ?? 0 }),
       S.update?.state === 'ready'
         ? `<button class="btn btn-primary btn-sm" data-act="update-install">${icon('refresh', 14)} ${t('upd.install')}</button>`
-        : `<button class="btn btn-glass btn-sm" data-act="update-check">${icon('refresh', 14)} ${t('upd.check')}</button>`
+        : `<button class="btn btn-glass btn-sm" data-act="update-check">${icon('refresh', 14)} ${t('upd.check')}</button>`,
     )}`;
 }
 
@@ -826,8 +965,10 @@ function toggleNotifications() {
       list.length
         ? list
             .map(
-              (n) => `<div class="notif ${n.read ? '' : 'unread'}"><div class="ni">${icon(notifIcon(n.title), 16)}</div>
-              <div><div class="t">${esc(n.title)}</div><div class="b">${esc(n.body)}</div><div class="w">${fmtWhen(n.time)} · ${fmtTime(n.time)}</div></div></div>`
+              (
+                n,
+              ) => `<div class="notif ${n.read ? '' : 'unread'}"><div class="ni">${icon(notifIcon(n.title), 16)}</div>
+              <div><div class="t">${esc(n.title)}</div><div class="b">${esc(n.body)}</div><div class="w">${fmtWhen(n.time)} · ${fmtTime(n.time)}</div></div></div>`,
             )
             .join('')
         : `<div class="empty-note">${t('notif.empty')}</div>`
@@ -863,12 +1004,12 @@ function gameMenu(id, anchor) {
   const g = gameById(id);
   if (!g) return;
   const r = anchor.getBoundingClientRect();
-  const top = Math.max(80, r.top - 330);
-  showLayer(`<div class="pop menu" style="left:${r.left}px;top:${top}px">
+  const top = Math.max(12, Math.min(innerHeight - 410, r.top - 340));
+  showLayer(`<div class="pop menu" style="left:${Math.min(r.left, innerWidth - 300)}px;top:${top}px;max-height:90vh;overflow:auto">
     <button data-gm="rename">${icon('edit', 16)} ${t('gm.rename')}</button>
     ${g.canOpenFolder ? `<button data-gm="folder">${icon('folder', 16)} ${t('gm.folder')}</button>` : ''}
     <hr>
-    <button data-gm="hero">${icon('video', 16)} ${t('gm.hero')}</button>
+    <button data-game-hub="profile">${icon('gamepad', 16)} Profil et collection</button><button data-game-hub="art">${icon('image', 16)} Modifier les visuels</button><button data-gm="hero">${icon('video', 16)} ${t('gm.hero')}</button>
     <button data-gm="logo">${icon('sparkles', 16)} ${t('gm.logo')}</button>
     <button data-gm="reset">${icon('refresh', 16)} ${t('gm.reset')}</button>
     <hr>
@@ -907,7 +1048,7 @@ function openSearch() {
       ? res
           .map(
             (g, i) =>
-              `<button class="${i === searchIdx ? 'on' : ''}" data-search-pick="${esc(g.id)}">${gameIcon(g)}<span class="n">${esc(g.name)}</span><span class="p">${esc(platName(g.platform))}</span></button>`
+              `<button class="${i === searchIdx ? 'on' : ''}" data-search-pick="${esc(g.id)}">${gameIcon(g)}<span class="n">${esc(g.name)}</span><span class="p">${esc(platName(g.platform))}</span></button>`,
           )
           .join('')
       : `<div class="empty-note">${t('search.none')}</div>`;
@@ -943,45 +1084,6 @@ function toast(title, body) {
 }
 
 /* ---------------- Enregistrement de l'écran ---------------- */
-
-async function toggleRecording() {
-  if (S.rec) {
-    S.rec.recorder.stop();
-    return;
-  }
-  try {
-    const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 60 }, audio: S.platform === 'win32' });
-    const mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m));
-    const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 12_000_000 });
-    const chunks = [];
-    recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-    recorder.onstop = async () => {
-      stream.getTracks().forEach((tr) => tr.stop());
-      clearInterval(S.rec?.timer);
-      S.rec = null;
-      $('#rec-chip').classList.remove('on');
-      api['captures:recordState'](false);
-      if (S.settings.captureSound) beep(440);
-      const buf = await new Blob(chunks, { type: 'video/webm' }).arrayBuffer();
-      await api['captures:saveRecording'](buf);
-      refreshCaptureViews();
-    };
-    recorder.start(1000);
-    const started = Date.now();
-    const timer = setInterval(() => {
-      const s = Math.floor((Date.now() - started) / 1000);
-      $('#rec-time').textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-    }, 500);
-    S.rec = { recorder, timer };
-    $('#rec-time').textContent = '00:00';
-    $('#rec-chip').classList.add('on');
-    api['captures:recordState'](true);
-    if (S.settings.captureSound) beep(880);
-    refreshCaptureViews();
-  } catch (e) {
-    toast(t('cap.recError'), e.message);
-  }
-}
 
 function beep(freq) {
   try {
@@ -1022,6 +1124,9 @@ async function setGames(list) {
 async function launch(id) {
   const g = gameById(id);
   if (!g) return;
+  if (S.running.includes(id)) return;
+  document.body.classList.add('starting-game');
+  setTimeout(() => document.body.classList.remove('starting-game'), 1200);
   await api['games:launch'](id);
   toast(t('home.launching'), g.name);
 }
@@ -1056,9 +1161,17 @@ document.addEventListener('click', async (e) => {
   if (d.capAct) {
     const c = S.capOpen;
     if (!c) return;
+    if (d.capAct === 'star') {
+      const keys = new Set(S.settings.clipStars || []);
+      if (keys.has(c.path)) keys.delete(c.path);
+      else keys.add(c.path);
+      closeLayer();
+      return setSetting({ clipStars: [...keys] });
+    }
     if (d.capAct === 'open') api['captures:open'](c.path);
     if (d.capAct === 'reveal') api['captures:reveal'](c.path);
     if (d.capAct === 'trash') {
+      if (!confirm('Déplacer cette capture dans la corbeille ?')) return;
       await api['captures:trash'](c.path);
       closeLayer();
       loadCaptures();
@@ -1243,14 +1356,25 @@ document.addEventListener('keydown', (e) => {
     parts.push(k === ' ' ? 'Space' : k);
     const key = listeningKey;
     listeningKey = null;
+    if (
+      ['overlayKey', 'replayKey', 'screenshotKey', 'recordKey'].some(
+        (k) => k !== key && S.settings[k] === parts.join('+'),
+      )
+    ) {
+      toast('Raccourci déjà utilisé', 'Choisis une autre combinaison.');
+      return renderSettings();
+    }
     return setSetting({ [key]: parts.join('+') });
   }
   if (e.key === 'Escape') return closeLayer();
-  if ((e.ctrlKey && e.key.toLowerCase() === 'k') || (e.key === '/' && !/INPUT/.test(document.activeElement.tagName))) {
+  if (
+    (e.ctrlKey && e.key.toLowerCase() === 'k') ||
+    (e.key === '/' && !/INPUT/.test(document.activeElement.tagName))
+  ) {
     e.preventDefault();
     return openSearch();
   }
-  if (S.page !== 'home' || $('#layer').innerHTML || /INPUT/.test(document.activeElement.tagName)) return;
+  if (S.page !== 'home' || $('#layer').innerHTML || /INPUT|SELECT/.test(document.activeElement.tagName)) return;
   const list = visibleGames();
   const i = list.findIndex((g) => g.id === S.selectedId);
   if (e.key === 'ArrowRight' && i < list.length - 1) selectGame(list[i + 1].id);
@@ -1268,7 +1392,7 @@ document.addEventListener(
       e.preventDefault();
     }
   },
-  { passive: false }
+  { passive: false },
 );
 
 $('#search-btn').addEventListener('click', openSearch);
@@ -1302,12 +1426,13 @@ async function init() {
   api.on('state:running', (ids) => {
     S.running = ids;
     renderChrome();
-    if (S.page !== 'settings') renderPage();
+    renderPage();
   });
   api.on('notify', (n) => {
     S.notifications.unshift(n);
     renderChrome();
-    if (document.hasFocus()) toast(n.title, n.body);
+    if (document.hasFocus() && !S.settings.dnd && !S.running.some((id) => gameById(id)?.pc?.quiet))
+      toast(n.title, n.body);
   });
   api.on('record:toggle', toggleRecording);
   api.on('captures:changed', () => {
@@ -1344,5 +1469,5 @@ document.addEventListener(
     const c = e.target;
     if (c.classList?.contains('tilt')) for (const p of ['--rx', '--ry', '--mx', '--my']) c.style.removeProperty(p);
   },
-  true
+  true,
 );

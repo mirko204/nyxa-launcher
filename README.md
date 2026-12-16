@@ -1,3 +1,15 @@
+# Myrix 0.5.1
+
+Lis [le guide de cette édition](GUIDE-MYRIX.md) avant de démarrer. Les sections historiques ci-dessous décrivent le projet antérieur.
+
+## Reproduire la version
+
+Depuis Windows x64 avec Node.js 24 et npm, exécuter `npm ci`, `npm test` puis `npm start`. La préparation télécharge FFmpeg 9.1 Essentials depuis GyanD sur GitHub si nécessaire. Elle vérifie les empreintes SHA-256 de l’archive et du binaire. Windows utilise tar.exe et Linux utilise unzip. Les licences et références des dépendances natives figurent dans `native/`. Pour le test vidéo synthétique sous Linux il faut FFmpeg et FFprobe sur le PATH.
+
+Pour l’édition de test séparée, exécuter `npx electron-builder --win dir --publish never` puis `node scripts/preview.js`. Le contenu de `dist/win-unpacked` est la version portable. Exécuter `makensis build/preview.nsi` avec NSIS 3 pour créer l’installateur de test. L’autre commande `npm run dist` garde le circuit normal du projet d’origine. Attention, le workflow GitHub historique publie une release lors d’un push sur main. Utiliser une branche de travail pour les essais.
+
+## Documentation historique
+
 # Myrix
 
 Un launcher de jeux PC pour Windows : tous tes jeux au même endroit, ton temps de jeu et tes captures.

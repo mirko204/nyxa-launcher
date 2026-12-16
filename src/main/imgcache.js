@@ -35,7 +35,7 @@ function download(url) {
     try {
       // Twitch renvoie vers une image "introuvable" quand il ne connaît pas le jeu
       const twitch = url.includes('static-cdn.jtvnw.net');
-      res = await net.fetch(url, { headers: { 'User-Agent': 'MyrixLauncher/0.3' }, redirect: twitch ? 'manual' : 'follow' });
+      res = await net.fetch(url, {signal:AbortSignal.timeout(9500), headers: { 'User-Agent': 'MyrixLauncher/0.3' }, redirect: twitch ? 'manual' : 'follow' });
     } catch {
       return null; // pas de réseau : on réessaiera plus tard
     }

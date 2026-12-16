@@ -5,12 +5,12 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data: https: myrix-img:; media-src 'self' file: blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'" />
     <title>Myrix</title>
     <link rel="stylesheet" href="styles.css" />
-  </head>
+  <link rel="stylesheet" href="hub.css"></head>
   <body class="page-home">
     <div id="bg"><div class="bg-layer" id="bg-a"></div><div class="bg-layer" id="bg-b"></div><div id="bg-shade"></div></div>
 
     <header id="titlebar">
-      <div class="brand"><img src="../../assets/logo.svg" alt="Myrix" /></div>
+      <div class="brand"><img src="../../assets/logo.svg" alt="Myrix" /><button class="hub-open" data-hub="quick" title="Centre de contrôle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>Mon PC</button><span id="pc-net"></span><time id="pc-time"></time></div>
 
       <nav class="nav-pill" id="nav"></nav>
 
@@ -39,6 +39,6 @@
 
     <script src="icons.js"></script>
     <script src="i18n.js"></script>
-    <script src="app.js"></script>
+    <script src="recorder.js"></script><script src="app.js"></script><script src="hub.js"></script>
   </body>
 </html>
