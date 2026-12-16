@@ -1,4 +1,4 @@
-# Myrix 0.5.2 • Windows x64
+# Myrix 0.5.3 • Windows x64
 
 Cette édition personnelle regroupe les jeux et les commandes du PC. Elle ne modifie pas le shell de Windows. Le centre de contrôle est en français. Les anciennes pages conservent leur choix français / anglais.
 
@@ -26,10 +26,10 @@ Les raccourcis globaux se changent dans Paramètres › Captures. Certaines appl
 
 ## Jeux et visuels
 
-Le fond du jeu apparaît en entier à l’accueil. Pour revenir au fond agrandi, ouvre les trois points du jeu, puis **Modifier les visuels** et **Remplir**. Le choix reste enregistré pour ce jeu. Les vignettes gardent leur cadrage.
+Le fond du jeu remplit l’écran à l’accueil. Pour afficher la bannière entière avec un prolongement flou, ouvre les trois points du jeu, puis **Modifier les visuels** et **Image entière**. Le choix reste enregistré pour ce jeu. Les vignettes gardent leur cadrage.
 
 - Dans la bibliothèque, fais un clic droit sur une vignette. Sur l’accueil, utilise aussi les trois points du jeu. **Modifier les visuels** donne accès aux candidats du catalogue, à l’import local et à la réinitialisation. Un fond vidéo doit être en MP4 ou WebM. Pour les logos, utilise de préférence des PNG transparents.
-- Les vignettes horizontales et fonds sont recherchés séparément. Fortnite et Rocket League utilisent des visuels choisis sur les catalogues Epic et Steam. Les autres jeux dépendent de la détection et des ressources disponibles. Des fonds abstraits restent possibles hors connexion ou si le catalogue ne retourne rien. Les images sont mises en cache localement. Un fournisseur peut changer ses URL.
+- Les vignettes horizontales et fonds sont recherchés séparément. Myrix inclut les fonds officiels de [Fortnite Infinite](https://store.epicgames.com/fr/p/fortnite) et de [Rocket League saison 25](https://store.epicgames.com/fr/p/rocket-league) pour cette version, y compris hors connexion. Un fond choisi manuellement reste prioritaire. Les autres jeux dépendent de la détection et des ressources disponibles. Des fonds abstraits restent possibles hors connexion ou si le catalogue ne retourne rien. Les images sont mises en cache localement. Un fournisseur peut changer ses URL.
 - **Profil et collection** sert à régler l’alimentation et le son par jeu, nommer une collection, choisir une musique locale et placer le jeu en tête. Glisse les cartes sur l’accueil pour changer l’ordre manuel. Un autre tri le remplace.
 - Pour les jeux Steam, Désinstaller ouvre la demande de désinstallation Steam. Ailleurs, Myrix ouvre la liste des applications Windows.
 

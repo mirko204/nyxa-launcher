@@ -195,8 +195,11 @@ function updateBackground() {
       if (!url) gen = g;
     }
   }
-  const frame = s.background === 'game' && selected()?.art.frame !== 'fill';
-  const key = url ? JSON.stringify([url, frame]) : (gen ? `gen:${gen.id}` : 'none');
+  const art = s.background === 'game' && url && !isVideo(url) ? selected()?.art : null;
+  const frame = art?.frame === 'fit';
+  const position = art && !frame ? `${art.x ?? 50}% ${art.y ?? 50}%` : '';
+  const hasTitle = !!art?.hasTitle;
+  const key = url ? JSON.stringify([url, frame, position, hasTitle]) : (gen ? `gen:${gen.id}` : 'none');
   if (key === bgCurrent) return;
   bgCurrent = key;
 
@@ -206,6 +209,8 @@ function updateBackground() {
     const old = $(`#bg-${bgFront}`);
     el.innerHTML = html || '';
     el.classList.toggle('framed', !!image);
+    el.classList.toggle('full-art', !!position);
+    el.style.backgroundPosition = position;
     el.style.backgroundImage = css || '';
     if (image) {
       image.className = 'game-art';
@@ -214,6 +219,7 @@ function updateBackground() {
       el.appendChild(image);
     }
     requestAnimationFrame(() => {
+      document.body.classList.toggle('art-with-title', hasTitle);
       el.classList.add('on');
       old.classList.remove('on');
       old.querySelector('video')?.pause();
@@ -303,7 +309,9 @@ function renderPage() {
 function heroHTML(g) {
   const running = S.running.includes(g.id);
   const size = fmtSize(g.sizeBytes);
-  const logo = g.art.logo
+  const logo = g.art.hasTitle && S.settings.background === 'game' && g.art.hero
+    ? `<h1 class="art-title-reader">${esc(g.name)}</h1>`
+    : g.art.logo
     ? `<img class="hero-logo" src="${esc(g.art.logo)}" data-logo="${esc(g.name)}" alt="${esc(g.name)}">`
     : `<h1 class="hero-title ${g.name.length > 14 ? 'long' : ''}">${esc(g.name)}</h1>`;
   return `

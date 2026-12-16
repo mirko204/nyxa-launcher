@@ -1,5 +1,6 @@
 // Images officielles des jeux : boutique Steam, catalogue Epic (lu sur le PC),
 // jaquettes des éditeurs (Twitch) et logos Wikipédia. Aucune image refaite ou générée.
+const path = require('node:path');
 const { net } = require('electron');
 
 const simplify = (s) =>
@@ -146,23 +147,22 @@ async function wikiLogo(name, cache) {
   return (cache[ck] = logo);
 }
 
-// Jeux Riot (absents de Steam) : visuels officiels publiés par Riot Games sur leurs sites
-const RIOT_ART = {
+// Fonds Epic fournis avec l’application. Les titres sont déjà dans le visuel.
+const bundled = (file) => path.join(__dirname, '..', '..', 'assets', 'seasons', file);
+const OFFICIAL_ART = {
   fortnite: {
-    hero: [
-      'https://cdn2.unrealengine.com/fnbr-39-00-reload-firstparty-environmental-island-3840x2160-3840x2160-c02586c4a981.jpg',
-      'https://cdn1.epicgames.com/spt-assets/prod-fn/FNSP_43-10_CactusBait_EGS_GameplayScreenshot_1920x1080-1wtkl.jpg',
-    ],
+    season: bundled('fortnite-infinite.jpg'),
+    focus: [88, 10],
+    hero: [bundled('fortnite-infinite.jpg')],
     tile: [
       'https://cdn1.epicgames.com/spt-assets/prod-fn/FNBR_44-00_C8S1_KeyArt_FN_Logo_Xbox_Launcher_Superhero_1920x1080-1lrn3.png',
     ],
     logo: ['https://cdn2.unrealengine.com/24br-s24-egs-launcher-logo-350x100-350x100-b63249f937d9.png'],
   },
   'rocket league': {
-    hero: [
-      'https://cdn1.epicgames.com/spt-assets/e6bcca5b37d0457ca881aec508205542/EGS_RocketLeague_PsyonixLLC_G1A_03-8t09l.jpg',
-      'https://cdn1.epicgames.com/spt-assets/e6bcca5b37d0457ca881aec508205542/EGS_RocketLeague_PsyonixLLC_G1A_02-w9z0o.jpg',
-    ],
+    season: bundled('rocket-league-s25.jpg'),
+    focus: [50, 22],
+    hero: [bundled('rocket-league-s25.jpg')],
     tile: [
       'https://cdn1.epicgames.com/spt-assets/e6bcca5b37d0457ca881aec508205542/EGS_RocketLeague_PsyonixLLC_G1A_00-h45ey.jpg',
     ],
@@ -185,9 +185,21 @@ const RIOT_ART = {
     ],
   },
 };
-const officialArt = (name) => RIOT_ART[simplify(name)] || {};
+const officialArt = (name) => OFFICIAL_ART[simplify(name)] || {};
+
+// Le choix manuel passe en premier, puis le visuel de saison, même si le cache
+// d’une version précédente indique encore une autre image.
+function gameBackdrop(game, override = {}) {
+  const source = officialArt(game.name);
+  const hero = override.hero || source.season || game.art.hero;
+  const seasonal = !!source.season && hero === source.season;
+  const steamFocus = { 1938090: [23, 50], 1172470: [32, 50] };
+  const [x, y] = (seasonal ? source.focus : !override.hero && steamFocus[game.steamAppId]) || [50, 50];
+  return { hero, x, y, hasTitle: seasonal && !override.logo, frame: override.frame === 'fit' ? 'fit' : 'fill' };
+}
 
 module.exports = {
+  gameBackdrop,
   officialArt,
   simplify,
   baseName,

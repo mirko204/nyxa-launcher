@@ -216,15 +216,14 @@ const fileUrl = (p) => (p && !/^(https?|file|data):/.test(p) ? pathToFileURL(p).
 
 function publicGame(g) {
   const o = data.overrides[g.id] || {};
-  const a = { ...g.art };
-  for (const k of ['hero', 'logo']) if (o[k]) a[k] = o[k];
+  const a = { ...g.art, ...art.gameBackdrop(g, o) };
+  if (o.logo) a.logo = o.logo;
   delete a.coverFallbacks;
   delete a.fallback;
   delete a.cover;
   for (const k of ['hero', 'logo']) if (a[k]) a[k] = isWeb(a[k]) ? imgcache.local(a[k]) : fileUrl(a[k]);
   const tile = o.tile || g.art.tile;
   const heroSrc = tile || (o.hero && !/\.(webm|mp4)$/i.test(o.hero) ? o.hero : g.art.hero);
-  a.frame = o.frame === 'fill' ? 'fill' : 'fit';
   a.branded = !!tile;
   a.tile = tile ? (isWeb(tile) ? imgcache.local(tile) : fileUrl(tile)) : null;
   a.thumb = heroSrc ? imgcache.thumbOf(isWeb(heroSrc) ? heroSrc : fileUrl(heroSrc), 1100) : null;
@@ -309,7 +308,11 @@ function enrichArt() {
 async function resolveAllArt() {
   data.artResolved ||= {};
   const stale = (r) => !r || r.v !== ART_VERSION || !r.hero || Date.now() - r.t > 7 * 86400e3;
-  const todo = games.filter((g) => stale(data.artResolved[g.id]));
+  const todo = games.filter((g) => {
+    const cached = data.artResolved[g.id];
+    const expected = art.officialArt(g.name).season;
+    return stale(cached) || (expected && cached.hero !== expected);
+  });
   if (!todo.length) return;
 
   // Jeux hors Steam : on cherche s'ils existent aussi sur Steam (mêmes images officielles)

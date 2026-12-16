@@ -9,6 +9,15 @@
   inset: 0;
   background: linear-gradient(90deg, #05030d62, transparent 58%);
 }
+/* Visuels avec titre intégré : protéger les commandes et dégager le haut de l’image. */
+body.page-home.art-with-title #bg-shade {
+  background: linear-gradient(180deg, #0805108c, transparent 14%),
+    linear-gradient(0deg, #080510eb, #08051055 22%, transparent 42%);
+}
+body.page-home.art-with-title #bg-shade:after {
+  background: radial-gradient(ellipse min(740px, 70vw) 34vh at 8% calc(100% - var(--tw) * .5625 - 225px),
+      #060412ed, #06041299 42%, transparent 85%);
+}
 body:not(.page-home) #bg-shade:after {
   background: #08051736;
 }

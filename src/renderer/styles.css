@@ -140,6 +140,19 @@ body.reduce-motion *::after {
   object-fit: cover;
 }
 
+/* Plein écran sans le débord de 40 px ni le zoom supplémentaire. */
+.bg-layer.full-art {
+  inset: 0;
+  background-size: cover;
+}
+.art-title-reader {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 /* Le fond flou prolonge la bannière. Seul ce fond peut zoomer. */
 .bg-layer.framed {
   inset: 0;
@@ -167,7 +180,7 @@ body.reduce-motion *::after {
   mask-composite: intersect;
 }
 body.animated:not(.ingame) .bg-layer.framed.on::before,
-body.animated .bg-layer.on:not(.framed) {
+body.animated .bg-layer.on:not(.framed):not(.full-art) {
   animation: kenburns 38s ease-in-out infinite alternate;
 }
 @keyframes kenburns {
