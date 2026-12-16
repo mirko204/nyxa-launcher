@@ -36,7 +36,7 @@ static void CALLBACK rumble(PVIGEM_CLIENT,PVIGEM_TARGET,UCHAR largeMotor,UCHAR s
     XINPUT_VIBRATION v{WORD(largeMotor*257),WORD(smallMotor*257)};
     XInputSetState(physical,&v);
 }
-static bool config(std::string& line,Settings& l,Settings& r){
+static bool config(std::string& line,Settings& l,Settings& r,unsigned& revision){
     HANDLE pipe=GetStdHandle(STD_INPUT_HANDLE);
     DWORD count=0;
     if(!PeekNamedPipe(pipe,nullptr,0,nullptr,&count,nullptr))return false;
@@ -47,7 +47,7 @@ static bool config(std::string& line,Settings& l,Settings& r){
     size_t i;
     while((i=line.find('\n'))!=std::string::npos){
         auto cmd=line.substr(0,i);line.erase(0,i+1);
-        if(sscanf_s(cmd.c_str(),"%d %d %lf %d %d %lf",&l.bits,&l.zone,&l.exponent,&r.bits,&r.zone,&r.exponent)!=6)return false;
+        if(sscanf_s(cmd.c_str(),"%d %d %lf %d %d %lf %u",&l.bits,&l.zone,&l.exponent,&r.bits,&r.zone,&r.exponent,&revision)!=7)return false;
         for(auto c:{l,r})if((c.bits&&(c.bits<8||c.bits>12))||c.zone<0||c.zone>45||!(c.exponent>=.5&&c.exponent<=2))return false;
     }
     return line.size()<512;
@@ -55,9 +55,13 @@ static bool config(std::string& line,Settings& l,Settings& r){
 int main(int argc,char** argv){
     if(argc==2 && !strcmp(argv[1],"--test")){
         for(int bits=8;bits<=12;bits++){
-            std::set<SHORT> values;
-            for(int i=-32768;i<=32767;i++)values.insert(axis(norm(SHORT(i)),bits));
-            if(values.size()!=(1u<<bits))return 1;
+            std::set<SHORT> xs,ys;
+            for(int i=-32768;i<=32767;i++){
+                SHORT x=SHORT(i),y=SHORT(i);
+                correct(x,y,{bits,0,1});
+                xs.insert(x);ys.insert(y);
+            }
+            if(xs.size()!=(1u<<bits)||ys.size()!=(1u<<bits))return 1;
         }
         SHORT x=1000,y=1200;correct(x,y,{8,10,2});
         return x||y;
@@ -83,22 +87,39 @@ int main(int argc,char** argv){
     int result=0;
     DWORD last=0;
     timeBeginPeriod(1);
-    while(config(input,l,r)){
+    unsigned revision=0,sent=0,published=0;
+    XINPUT_GAMEPAD observed{};
+    while(config(input,l,r,revision)){
+        if(!revision){Sleep(4);continue;}
+        // Read after one polling interval, so asynchronous driver updates have
+        // time to land. Never label an older packet with a new profile.
+        if(sent==revision){
+            XINPUT_STATE actual{};
+            if(XInputGetState(slot,&actual)!=ERROR_SUCCESS){result=5;break;}
+            const auto& a=actual.Gamepad;
+            bool heartbeat=!last||GetTickCount()-last>=250;
+            if(heartbeat){
+                ULONG confirmed=4;
+                if(!VIGEM_SUCCESS(vigem_target_x360_get_user_index(client,target,&confirmed))||confirmed!=slot){result=5;break;}
+                last=GetTickCount();
+            }
+            bool matches=a.sThumbLX==previous.sThumbLX&&a.sThumbLY==previous.sThumbLY&&
+                         a.sThumbRX==previous.sThumbRX&&a.sThumbRY==previous.sThumbRY;
+            if(matches&&(published!=sent||heartbeat||memcmp(&observed,&a,sizeof(a)))){
+                printf("%lu %lu %u %d %d %d %d\n",physical,slot,sent,a.sThumbLX,a.sThumbLY,a.sThumbRX,a.sThumbRY);
+                fflush(stdout);
+                observed=a;published=sent;
+            }
+        }
         if(XInputGetState(physical,&state)!=ERROR_SUCCESS){result=2;break;}
         XUSB_REPORT report{};
         static_assert(sizeof(report)==sizeof(state.Gamepad));
         memcpy(&report,&state.Gamepad,sizeof(report));
         correct(report.sThumbLX,report.sThumbLY,l);
         correct(report.sThumbRX,report.sThumbRY,r);
-        if(memcmp(&report,&previous,sizeof(report))){
+        if(sent!=revision||memcmp(&report,&previous,sizeof(report))){
             if(!VIGEM_SUCCESS(vigem_target_x360_update(client,target,report))){result=4;break;}
-            previous=report;
-        }
-        if(!last||GetTickCount()-last>250){
-            XINPUT_STATE actual{};
-            if(XInputGetState(slot,&actual)!=ERROR_SUCCESS){result=5;break;}
-            printf("%lu %lu %d %d %d %d\n",physical,slot,actual.Gamepad.sThumbLX,actual.Gamepad.sThumbLY,actual.Gamepad.sThumbRX,actual.Gamepad.sThumbRY);
-            fflush(stdout);last=GetTickCount();
+            previous=report;sent=revision;
         }
         Sleep(4);
     }

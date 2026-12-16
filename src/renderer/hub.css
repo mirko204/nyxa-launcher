@@ -540,3 +540,20 @@ body .lib-tools {
 #spList{margin-top:16px}
 
 .padHead{grid-column:1/-1}.padHead .hf{gap:12px}.padHead .keydots{margin:12px 0 5px}#pressed{margin-left:auto}
+#pad-state .hr { padding: 5px 0; border: 0; font-size: 13px; }
+.levels {
+  margin: 12px 0 6px;
+  padding: 12px 14px;
+  background: #0c081c70;
+  border: 1px solid #ffffff14;
+  border-radius: 13px;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: #cec6e3;
+}
+.levelTitle, .levelAxis > div { display: flex; align-items: baseline; gap: 5px; }
+.levelTitle { justify-content: space-between; color: #e3c4ff; }
+.levelAxis { margin-top: 7px; }
+.levelAxis strong { font-size: 17px; color: #fff; margin-left: 4px; }
+#hub .levelAxis small { margin-left: auto; font-size: 12px; }
+.levelAxis canvas { width: 100%; display: block; margin-top: 4px; }

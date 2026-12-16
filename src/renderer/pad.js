@@ -6,8 +6,6 @@ let scopePad = 'global',
 function newTest() {
   testSticks = [0, 1].map(() => ({
     bins: Array(36).fill(0),
-    x: new Set(),
-    y: new Set(),
     rest: [],
     last: null,
   }));
@@ -27,13 +25,13 @@ function padOptions() {
       btn('rumble', 'Vibrer', 'gamepad'),
       btn('testReset', 'Effacer', 'refresh'),
     ) +
-    '<div class="keydots"><i></i> Position brute <i></i> Sortie calculée<span id="pressed"></span></div></div>' +
+    '<div id="pad-state"></div><div class="keydots"><i></i> Position brute <i></i> Sortie calculée<span id="pressed"></span></div></div>' +
     padValues()
       .map((p, i) =>
         card(
           i ? 'Stick droit' : 'Stick gauche',
           `<canvas id="stick${i}" class="stickplot" width="460" height="460"></canvas>
- <div id="coords${i}" class="coords"></div>` +
+ <div id="coords${i}" class="coords"></div><div class="levels" id="levels${i}"></div>` +
             row('Résolution', select('padBits:' + i, choices, p.bits)) +
             row('Zone morte (%)', sliderH('padZone:' + i, p.zone, 0, 45)) +
             row(
@@ -54,8 +52,11 @@ function padOptions() {
       .join('') +
     card(
       'Sortie en jeu',
-      '<div id="pad-state"></div><div id="batteries"></div>' +
-        row('Navigation dans Myrix', check('gamepad')) +
+      '<div id="batteries"></div>' +
+        note(
+          'Sélectionne la Xbox virtuelle dans le jeu. En 8 bits, la case blanche indique le niveau actuel et les violettes les niveaux déjà lus. Parcours chaque axe lentement.',
+        ),
+      row('Navigation dans Myrix', check('gamepad')) +
         flex(
           btn('padReset', 'Réinitialiser le profil', 'refresh'),
           sysButtons({ bluetooth: 'Bluetooth', mouse: 'Souris', keyboard: 'Clavier' }),
@@ -67,33 +68,91 @@ function padOptions() {
     )
   );
 }
+function showLevels(st, i) {
+  const box = $('#levels' + i);
+  if (!box) return;
+  const bits = st.bits?.[i];
+  if (!st.levels) {
+    const selected = padValues()[i].bits;
+    const message =
+      st.pending && !st.unavailable
+        ? 'Vérification de la sortie Windows…'
+        : st.unavailable
+          ? 'Lecture Windows indisponible'
+          : (selected ? 2 ** selected + ' niveaux possibles · ' : '') + 'Sortie Windows inactive';
+    if (box.dataset.key !== message) {
+      box.dataset.key = message;
+      box.textContent = message;
+    }
+    return;
+  }
+  const total = 2 ** bits;
+  const label = bits ? bits + ' bits · ' + total + ' niveaux' : 'XInput natif';
+  const grid = label + '/' + st.revision;
+  if (box.dataset.key !== grid) {
+    box.dataset.key = grid;
+    box.innerHTML =
+      `<div class="levelTitle"><b>Sortie Windows</b><span>${label}</span></div>` +
+      ['X', 'Y']
+        .map(
+          (
+            axis,
+          ) => `<div class="levelAxis"><div><b>${axis}</b> <strong></strong><span>${bits ? ' / ' + (total - 1) : ''}</span><small></small></div>
+        ${bits === 8 ? '<canvas width="640" height="40" title="De 0 à 255, ligne par ligne · Blanc = actuel · Violet = déjà lu"></canvas>' : ''}</div>`,
+        )
+        .join('');
+  }
+  box.querySelectorAll('.levelAxis').forEach((el, j) => {
+    const idx = 2 * i + j,
+      n = st.levels[idx],
+      count = st.counts[idx];
+    const key = n + '/' + count;
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    el.querySelector('strong').textContent = n;
+    el.querySelector('small').textContent = bits ? count + ' / ' + total + ' vus' : 'Valeur signée';
+    el.title = 'XInput brut ' + st.axes[idx];
+    if (bits !== 8) return;
+    const c = el.querySelector('canvas').getContext('2d');
+    c.clearRect(0, 0, 640, 40);
+    st.marks[idx].forEach((seen, k) => {
+      c.fillStyle = k === n ? '#fff' : seen ? '#bc7aff' : '#ffffff21';
+      c.fillRect((k % 64) * 10, Math.floor(k / 64) * 10, 8, 8);
+    });
+  });
+}
 function padInfo(st) {
   padStatus = st;
   const el = $('#pad-state');
   if (!el) return;
-  const active = st.active;
-  const a = active
-    ? 'Sortie Xbox ' + (st.slot + 1) + ' · ' + (gameById(st.game)?.name || 'Profil global')
+  const connected = st.active || st.pending;
+  const a = st.active
+    ? 'Xbox ' + (st.slot + 1) + ' · ' + (gameById(st.game)?.name || 'Profil global')
     : st.pending
-      ? 'Connexion…'
-      : st.error || 'Aperçu local · XInput et ViGEmBus requis pour le jeu';
-  const html =
-    row(a, btn('padToggle', active || st.pending ? 'Déconnecter' : 'Activer la sortie', 'gamepad', !active)) +
-    (active
-      ? note('Sélectionne la sortie virtuelle en jeu. Les deux manettes peuvent être visibles.') +
-        '<small id="readback"></small>'
-      : '');
+      ? st.unavailable
+        ? 'Sortie non vérifiée'
+        : 'Connexion…'
+      : st.error || 'Une manette XInput et ViGEmBus requis';
   if (el.dataset.state !== a) {
     el.dataset.state = a;
-    el.innerHTML = html;
+    el.innerHTML = row(
+      a,
+      btn('padToggle', connected ? 'Déconnecter' : 'Activer la sortie', 'gamepad', !connected),
+    );
   }
-  if (active && $('#readback'))
-    $('#readback').textContent = 'Valeurs relues sur Xbox ' + (st.slot + 1) + ' · ' + st.axes.join('  /  ');
+  for (let i = 0; i < 2; i++) showLevels(st, i);
 }
+let padRequest = 0;
 async function padUpdate(action) {
-  const serial = ui.serial;
-  const st = await callPC('pad', { action });
-  if (ui.serial === serial) padInfo(st);
+  const serial = ui.serial,
+    request = ++padRequest;
+  try {
+    const st = await callPC('pad', { action });
+    if (ui.serial === serial && request === padRequest) padInfo(st);
+  } catch (error) {
+    if (ui.serial === serial && request === padRequest) padInfo({ unavailable: true, error: errMsg(error) });
+    if (action) throw error;
+  }
 }
 function drawSticks(pads) {
   const target = $('#pad-choice');
@@ -170,8 +229,6 @@ function drawSticks(pads) {
       if (test.rest.length === 60)
         test.last = Math.round((1000 * test.rest.reduce((a, b) => a + b)) / 60) / 10;
     } else test.rest = [];
-    test.x.add(Math.round(out[0] * 32767));
-    test.y.add(Math.round(out[1] * 32767));
     circle(6, 'white', true, ...raw.map((n) => n * 104));
     circle(4, '#bc7aff', true, ...out.map((n) => n * 104));
     const xy = (v) => 'X ' + v[0].toFixed(4) + '　Y ' + v[1].toFixed(4);
@@ -183,13 +240,10 @@ function drawSticks(pads) {
           ' %'
         : 'Tour ' + Math.round((covered / 36) * 100) + ' %';
     info.textContent =
+      'Brut  ' +
       xy(raw) +
-      '\n' +
+      '\nCalculé  ' +
       xy(out) +
-      '\nNiveaux vus X/Y ' +
-      test.x.size +
-      ' / ' +
-      test.y.size +
       '\n' +
       metric +
       '　·　Repos ' +
@@ -198,7 +252,21 @@ function drawSticks(pads) {
 }
 function watchSticks(serial) {
   newTest();
-  let prev = 0;
+  let prev = 0,
+    lastRead = -Infinity,
+    busy = false;
+  function poll() {
+    const now = performance.now();
+    if (busy || document.hidden || !hub.open || ui.serial !== serial) return;
+    if (!padStatus.active && !padStatus.pending && now - lastRead < 600) return;
+    busy = true;
+    lastRead = now;
+    safe(padUpdate)().finally(() => {
+      busy = false;
+    });
+  }
+  poll();
+  ui.timer = setInterval(poll, 40);
   function frame(now) {
     if (ui.serial !== serial || !hub.open) return;
     if (now - prev > 15 && navigator.getGamepads && !document.hidden) {
@@ -208,8 +276,6 @@ function watchSticks(serial) {
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  safe(padUpdate)();
-  ui.timer = setInterval(() => safe(padUpdate)(), 600);
 }
 async function editPad(k, i, v) {
   if (k === 'padScope') {
@@ -233,4 +299,5 @@ async function editPad(k, i, v) {
   await setSetting({ stickProfiles: all });
   newTest();
   if (k === 'padReset') openHub('pad');
+  else await padUpdate();
 }

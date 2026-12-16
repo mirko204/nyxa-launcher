@@ -1,4 +1,4 @@
-# Myrix 0.7.0 • Windows x64
+# Myrix 0.7.1 • Windows x64
 
 Cette édition personnelle regroupe les jeux et les commandes du PC. Elle ne modifie pas le shell de Windows. Le centre de contrôle est en français. Les anciennes pages conservent leur choix français / anglais.
 
@@ -68,9 +68,13 @@ Les bilans CPU et RAM sont échantillonnés toutes les dix secondes. Les tempér
 
 ### Manette
 
-Dans **Mon PC › Périphériques**, appuie sur un bouton. Le blanc correspond aux axes fournis par Windows, le violet au résultat calculé. Pour évaluer la dérive, lâche les sticks une seconde. Pour la circularité, fais un tour complet du bord. Les niveaux vus comptent les valeurs de sortie calculées pendant le test, sans mesurer la précision physique. Le profil du jeu détecté est prioritaire sur le profil global.
+Dans **Mon PC › Périphériques**, appuie sur un bouton. Le blanc correspond aux axes fournis par Windows, le violet au résultat calculé. Pour évaluer la dérive, lâche les sticks une seconde. Pour la circularité, fais un tour complet du bord. Le profil du jeu détecté est prioritaire sur le profil global.
 
-Pour que les réglages soient transmis, utilise une seule manette en mode XInput et **Activer la sortie**. Le module exige un pilote ViGEmBus déjà installé et compatible. Myrix n’installe aucun pilote, ne cache pas la manette physique et n’écrit pas dans son firmware. Sélectionne la sortie Xbox virtuelle dans le jeu. Si tu as des doubles entrées ou si le jeu impose sa première manette, déconnecte la sortie. Les axes affichés sous la sortie sont relus via XInput. Le bouton **Déconnecter** arrête le module. La sortie reste optionnelle à chaque démarrage.
+Pour que les réglages soient transmis, utilise une seule manette en mode XInput et **Activer la sortie**. Le module exige un pilote ViGEmBus déjà installé et compatible. Myrix n’installe aucun pilote, ne cache pas la manette physique et n’écrit pas dans son firmware. Sélectionne la sortie Xbox virtuelle dans le jeu. Si tu as des doubles entrées ou si le jeu impose sa première manette, déconnecte la sortie. Le bouton **Déconnecter** arrête le module. La sortie reste optionnelle à chaque démarrage.
+
+**Sortie Windows** affiche uniquement les axes relus sur la Xbox virtuelle via XInput. Choisis **8 bits** et parcours chaque axe lentement. Les 256 cases se lisent de gauche à droite, du haut vers le bas, de 0 à 255. La case blanche indique la valeur actuelle, les violettes les autres valeurs observées. Les cases sombres restent à mesurer. Le centre vaut 128 et Y augmente vers le bas. De 9 à 12 bits, le compteur suit 512 à 4 096 niveaux. En mode natif, les valeurs XInput signées sont affichées directement.
+
+**Effacer** remet les compteurs à zéro, tout comme un changement du profil actif ou de ses réglages. Le compteur peut manquer des niveaux lors de mouvements rapides. Il mesure la sortie virtuelle, sans certifier la précision du capteur ou le choix de manette du jeu.
 
 ### Spotify Premium
 

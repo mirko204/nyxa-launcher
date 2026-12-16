@@ -856,7 +856,8 @@ hub.addEventListener(
         closeHub();
         return toggleRecording(k === 'replay');
       case 'testReset':
-        return newTest();
+        newTest();
+        return padUpdate('clear');
       case 'padReset':
         return editPad('padReset');
       case 'padToggle':

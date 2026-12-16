@@ -1,22 +1,35 @@
 const { spawn } = require('node:child_process');
 const { profile } = require('../renderer/controls');
+const { meter } = require('./pad-readback');
 module.exports = ({ data, native, game, notify }) => {
   let child = null,
     status = { active: false },
+    revision = 0,
+    readings = null,
+    currentGame,
+    requestedAt,
     last = null;
   function sync() {
     if (!child) return;
-    const cfg = profile(data.settings, game())
-      .map(({ bits, zone, curve }) => [bits, zone, curve].join(' '))
-      .join(' ');
-    if (last !== cfg && !child.stdin.destroyed) {
+    const id = game();
+    const settings = profile(data.settings, id);
+    const cfg = settings.map(({ bits, zone, curve }) => [bits, zone, curve].join(' ')).join(' ');
+    if ((last !== cfg || currentGame !== id) && !child.stdin.destroyed) {
       last = cfg;
-      child.stdin.write(cfg + '\n');
+      currentGame = id;
+      readings = meter(
+        settings.map((s) => s.bits),
+        ++revision,
+      );
+      requestedAt = performance.now();
+      status = { pending: true };
+      child.stdin.write(cfg + ' ' + revision + '\n');
     }
   }
   function stop() {
     const p = child;
     child = null;
+    readings = null;
     last = null;
     status = { active: false };
     if (!p) return;
@@ -52,8 +65,7 @@ module.exports = ({ data, native, game, notify }) => {
       .createInterface({ input: p.stdout })
       .on('line', (line) => {
         if (child !== p) return;
-        const [source, slot, ...axes] = line.split(' ').map(Number);
-        if (axes.length === 4) status = { active: true, source, slot, axes, game: game() };
+        readings.read(line);
       });
     return status;
   }
@@ -61,8 +73,20 @@ module.exports = ({ data, native, game, notify }) => {
     stop,
     sync,
     run({ action } = {}) {
-      if (action === 'start') return start();
+      if (action === 'start' && !child) return start();
+      if (action === 'clear') {
+        last = null;
+        sync();
+      }
       if (action === 'stop') stop();
+      if (child) {
+        const measured = readings.snapshot();
+        if (measured) {
+          status = { active: true, slot: measured.slot, game: currentGame };
+          return { ...status, ...measured };
+        }
+        if (status.active || performance.now() - requestedAt > 4000) return { ...status, unavailable: true };
+      }
       return status;
     },
   };
