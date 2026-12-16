@@ -1,4 +1,4 @@
-# Myrix 0.7.2 • Windows x64
+# Myrix 0.7.3 • Windows x64
 
 Cette édition personnelle regroupe les jeux et les commandes du PC. Elle ne modifie pas le shell de Windows. Le centre de contrôle est en français. Les anciennes pages conservent leur choix français / anglais.
 
@@ -70,7 +70,13 @@ Les bilans CPU et RAM sont échantillonnés toutes les dix secondes. Les tempér
 
 Dans **Mon PC › Périphériques**, appuie sur un bouton. Le blanc correspond aux axes fournis par Windows, le violet au résultat calculé. Pour évaluer la dérive, lâche les sticks une seconde. Pour la circularité, fais un tour complet du bord. Le profil du jeu détecté est prioritaire sur le profil global.
 
-Pour que les réglages soient transmis, choisis le mode PC / XInput et clique sur **Activer la sortie**. Si plusieurs manettes sont détectées, appuie sur **A** sur celle à utiliser dans les 10 secondes. Laisse au moins une des quatre places XInput libre pour la Xbox virtuelle. Le module exige un pilote ViGEmBus déjà installé et compatible. Myrix n’installe aucun pilote, ne cache pas la manette physique et n’écrit pas dans son firmware. Sélectionne la sortie Xbox virtuelle dans le jeu. Si tu as des doubles entrées ou si le jeu impose sa première manette, déconnecte la sortie. Le bouton **Déconnecter** arrête le module. La sortie reste optionnelle à chaque démarrage.
+**Manette virtuelle seule** est coché par défaut. Avant d’ouvrir le jeu, branche uniquement ton récepteur USB, allume la manette en mode PC / XInput et sélectionne la résolution de chaque stick. Clique sur **Activer la sortie**. Myrix utilise ViGEmBus pour la Xbox virtuelle et [HidHide](https://github.com/nefarius/HidHide/releases/latest) pour masquer la manette physique. Si Myrix propose **Obtenir HidHide**, installe le pilote et son outil de commande, redémarre Windows puis ferme le client de configuration HidHide. Myrix n’installe aucun pilote.
+
+Si Myrix le demande, débranche puis rebranche le récepteur dans les 20 secondes. Attends **Une seule Xbox vérifiée** avant d’ouvrir le jeu. Un programme de contrôle séparé vérifie que la manette physique est masquée, puis que Windows expose une seule manette XInput. La même Xbox virtuelle transmet les changements de résolution, y compris ceux du profil actif. En mode exclusif, le graphique affiche la sortie relue. Les jeux déjà ouverts peuvent avoir conservé l’entrée physique. Vérifie aussi les autres logiciels de remappage et les exceptions HidHide si un jeu voit encore deux manettes.
+
+Le masquage s’applique aux autres applications Windows sauf celles déjà autorisées dans HidHide. **Déconnecter** ou quitter complètement Myrix restaure les réglages ajoutés par Myrix. Réduire Myrix dans la zone de notification garde la sortie active. Après une coupure, relance Myrix pour tenter la restauration. En cas de problème, ferme Myrix, ouvre **HidHide Configuration Client › Devices**, décoche ta manette si elle reste masquée puis rebranche-la. Les récepteurs partagés avec un clavier ou une souris et les connexions ambiguës ne sont pas pris en charge par ce mode.
+
+Tu peux désactiver **Manette virtuelle seule** avant la connexion pour garder les deux manettes visibles sans HidHide. Avec plusieurs manettes XInput, appuie sur **A** sur celle à utiliser. Laisse au moins une des quatre places XInput libre pour la Xbox virtuelle. La sortie reste optionnelle à chaque démarrage.
 
 Si la connexion échoue, lis le message sous les sticks et le conseil près de **Réessayer**. Les vibrations peuvent fonctionner même si Windows ne fournit aucune entrée XInput. Si ViGEmBus est indisponible, le bouton **Page officielle ViGEmBus** ouvre la dernière version publiée du pilote. Le projet est archivé et le pilote ne reçoit plus de mises à jour.
 

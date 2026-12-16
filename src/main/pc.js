@@ -191,7 +191,7 @@ module.exports = function ({ h, data, store, win, stats, send, notify, getGames,
   const spotify = require('./spotify').create({ app, shell, safeStorage: require('electron').safeStorage });
   const apo = require('./eq-link').create({ app, dialog, win, shell, data });
   const eqFile = apo.write;
-  const pad = require('./pad')({ native, data, notify, game: () => sessions.keys().next().value });
+  const pad = require('./pad')({ native, data, notify, journal: path.join(app.getPath('userData'), 'pad-restore.json'), game: () => sessions.keys().next().value });
   let hud = null;
   function frames() {
     return [...sessions.values()].find((x) => x.monitor)?.monitor?.summary() || null;
@@ -520,11 +520,11 @@ module.exports = function ({ h, data, store, win, stats, send, notify, getGames,
       stopping = true;
       spotify.close();
       panel.destroy();
-      pad.stop();
+      const restored = pad.stop();
       stopPeaks();
       processAudio.stop();
       for (const id of sessions.keys()) stop(id);
-      return chain;
+      return Promise.all([chain, restored]);
     },
   };
 };

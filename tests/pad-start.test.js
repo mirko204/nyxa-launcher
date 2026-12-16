@@ -4,10 +4,10 @@ const { PassThrough } = require('node:stream');
 const { EventEmitter } = require('node:events');
 const createPad = require('../src/main/pad');
 
-function rig() {
+function rig(stickExclusive = false) {
   let proc;
   const pad = createPad({
-    data: { settings: { stickBits: 8 } },
+    data: { settings: { stickBits: 8, stickExclusive } },
     native: 'native',
     game: () => null,
     notify() {},
@@ -68,4 +68,29 @@ test('controller selection does not masquerade as a verified read and retry igno
   pad.stop();
   p.emit('close', 0);
   assert.deepEqual(pad.run(), { active: false });
+});
+
+test('single pad mode waits for independent verification and restores before restarting', async () => {
+  const { pad, start } = rig(true);
+  const p = start();
+  p.stdout.write('0 1 1 0 0 0 0\n');
+  assert.equal(pad.run().active, undefined);
+  p.stdout.write('exclusive\n0 1 1 0 0 0 0\n');
+  assert.equal(pad.run().exclusive, true);
+  pad.run({ action: 'clear' });
+  p.stdout.write('0 1 2 0 0 0 0\n');
+  assert.equal(pad.run().exclusive, true);
+  const restored = pad.stop();
+  assert.ok(pad.run({ action: 'start' }).closing);
+  p.emit('close', 0);
+  await restored;
+  assert.equal(pad.run().active, false);
+});
+test('missing HidHide never falls back to two visible pads', () => {
+  const { pad, start } = rig(true);
+  const p = start();
+  p.exitCode = 10;
+  p.emit('close', 10);
+  assert.equal(pad.run().reason, 'hideDriver');
+  assert.equal(pad.run().active, false);
 });

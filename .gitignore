@@ -7,3 +7,4 @@ dist/
 /native/ViGEmClient.dll
 /native/sticks.exe
 /.pad-build/
+/native/pad-check.exe

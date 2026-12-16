@@ -86,6 +86,13 @@ static int findSource(){
     }
 }
 int main(int argc,char** argv){
+    if(argc==2 && !strcmp(argv[1],"--probe")){
+        XINPUT_STATE pad{};
+        unsigned mask=0;
+        for(DWORD i=0;i<4;i++)if(XInputGetState(i,&pad)==ERROR_SUCCESS)mask|=1u<<i;
+        printf("%u\n",mask);
+        return 0;
+    }
     if(argc==2 && !strcmp(argv[1],"--test")){
         if(selectSource(0,0)!=-2||selectSource(4,0)!=2||selectSource(5,0)!=-6||
            selectSource(5,5)!=-6||selectSource(5,4)!=2||selectSource(15,1)!=-8)return 1;

@@ -53,6 +53,7 @@ const DEFAULTS = {
     musicLevel: 20,
     stickZone: 10,
     stickBits: 0,
+    stickExclusive: true,
     stickProfiles: {},
     stickCurve: 1,
     gamepad: true,

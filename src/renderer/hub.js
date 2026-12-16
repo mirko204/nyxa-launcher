@@ -860,6 +860,8 @@ hub.addEventListener(
         return padUpdate('clear');
       case 'padReset':
         return editPad('padReset');
+      case 'padHideDriver':
+        return api['app:openExternal']('https://github.com/nefarius/HidHide/releases/latest');
       case 'padDriver':
         return api['app:openExternal']('https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0');
       case 'padToggle':
@@ -1079,6 +1081,7 @@ hub.addEventListener(
       await apo();
     }
     if (k === 'recordApp') $('#voice').innerHTML = voiceRows(S.settings);
+    if(k==='stickExclusive')await padUpdate();
     if (k === 'hud') await callPC('syncHud');
     if (k === 'consoleMode') flash('Le mode choisi s’appliquera au prochain démarrage.');
     if (
@@ -1231,7 +1234,7 @@ setInterval(() => {
   if (p.buttons.some((b) => b.pressed)) document.body.classList.add('pad');
   const down = p.buttons.map((b) => b.pressed),
     press = (i) => down[i] && !padDown[i];
-  const [x, y] = controls.pair(p.axes[0] || 0, p.axes[1] || 0, controls.profile(S.settings, S.running[0])[0]);
+  const [x, y] = padStatus.exclusive ? p.axes : controls.pair(p.axes[0] || 0, p.axes[1] || 0, controls.profile(S.settings, S.running[0])[0]);
   if (press(9)) hub.open ? closeHub() : openHub();
   else if (press(1)) hub.open ? closeHub() : $('#layer').innerHTML ? closeLayer() : go('home');
   else if (press(0)) {

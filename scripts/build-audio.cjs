@@ -35,5 +35,9 @@ if (!fs.existsSync(where) && !process.env.GITHUB_ACTIONS) {
     cwd: path.join(__dirname, '..'),
     stdio: 'inherit',
   });
+  // A separate image path keeps the probe outside the HidHide exception for sticks.exe.
+  const probe = path.join(__dirname, '../native/pad-check.exe');
+  fs.copyFileSync(path.join(__dirname, '../native/sticks.exe'), probe);
+  execFileSync(probe, ['--probe']);
   fs.rmSync(path.join(__dirname, '../process-audio.obj'), { force: true });
 }

@@ -25,6 +25,7 @@ function padOptions() {
       btn('rumble', 'Vibrer', 'gamepad'),
       btn('testReset', 'Effacer', 'refresh'),
     ) +
+    row('Manette virtuelle seule · HidHide', check('stickExclusive')) +
     '<div id="pad-state" role="status"></div><div class="keydots"><i></i> Position brute <i></i> Sortie calculée<span id="pressed"></span></div></div>' +
     padValues()
       .map((p, i) =>
@@ -78,7 +79,7 @@ function showLevels(st, i) {
       st.error ||
       (st.unavailable
         ? 'Lecture Windows indisponible'
-        : st.pending
+        : st.pending || st.closing
           ? st.phase || 'Connexion…'
           : (selected ? 2 ** selected + ' niveaux possibles · ' : '') + 'Clique sur « Activer la sortie »');
     box.classList.toggle('padError', Boolean(st.error || st.unavailable));
@@ -128,21 +129,33 @@ function padInfo(st) {
   padStatus = st;
   const el = $('#pad-state');
   if (!el) return;
-  const connected = st.active || st.pending;
+  const connected = st.active || st.pending || st.closing;
+  const toggle = $('#hub [data-hset="stickExclusive"]');
+  toggle.disabled = Boolean(connected);
+  const single = toggle.checked;
+  const legend = $('#hub .keydots');
+  if (legend.dataset.live !== String(!!st.exclusive)) {
+    legend.dataset.live = String(!!st.exclusive);
+    legend.innerHTML =
+      (st.exclusive ? '<i></i> Sortie Windows relue' : '<i></i> Position brute <i></i> Sortie calculée') +
+      '<span id="pressed"></span>';
+  }
   const a =
     st.error ||
     (st.unavailable
       ? 'Lecture Windows indisponible'
       : st.active
-        ? 'XInput ' +
-          (st.source + 1) +
-          ' → Xbox virtuelle ' +
+        ? (st.exclusive
+            ? 'Une seule Xbox vérifiée · N° '
+            : 'XInput ' + (st.source + 1) + ' → Xbox virtuelle ') +
           (st.slot + 1) +
           ' · ' +
           (gameById(st.game)?.name || 'Profil global')
-        : st.pending
+        : st.pending || st.closing
           ? st.phase || 'Connexion…'
-          : 'Sortie en jeu · XInput et ViGEmBus');
+          : single
+            ? 'Masque la manette physique aux autres applis jusqu’à la déconnexion.'
+            : 'Les jeux peuvent détecter deux manettes.');
   const label = st.active
     ? 'Déconnecter'
     : st.pending
@@ -154,9 +167,15 @@ function padInfo(st) {
   if (el.dataset.state !== key) {
     el.dataset.state = key;
     el.classList.toggle('padError', Boolean(st.error || st.unavailable));
-    const help = st.reason === 'driver' ? btn('padDriver', 'Page officielle ViGEmBus', 'external') : '';
+    const help =
+      st.reason === 'hideDriver'
+        ? btn('padHideDriver', 'Obtenir HidHide', 'external')
+        : st.reason === 'driver'
+          ? btn('padDriver', 'Page officielle ViGEmBus', 'external')
+          : '';
     el.innerHTML =
-      row(a, flex(help, btn('padToggle', label, 'gamepad', !connected))) + (st.hint ? note(st.hint) : '');
+      row(a, st.closing ? '' : flex(help, btn('padToggle', label, 'gamepad', !connected))) +
+      (st.hint ? note(st.hint) : '');
   }
 
   for (let i = 0; i < 2; i++) showLevels(st, i);
@@ -226,6 +245,16 @@ function drawSticks(pads) {
     circle(p.zone * 1.04, '#c98fff38', true);
     circle(p.zone * 1.04, '#cd94ffbb');
     const info = $('#coords' + i);
+    if (padStatus.exclusive) {
+      if (!padStatus.axes) {
+        info.textContent = 'Lecture Windows indisponible';
+        continue;
+      }
+      const [x, y] = padStatus.axes.slice(i * 2, i * 2 + 2).map((v) => v / (v < 0 ? 32768 : 32767));
+      circle(5, '#bc7aff', true, x * 104, -y * 104);
+      info.textContent = 'Windows   X ' + x.toFixed(4) + '　Y ' + (-y).toFixed(4);
+      continue;
+    }
     if (!pad || pad.axes.length < 2 * i + 2) {
       info.textContent = 'En attente des axes…';
       continue;
@@ -277,7 +306,7 @@ function watchSticks(serial) {
   function poll() {
     const now = performance.now();
     if (busy || document.hidden || !hub.open || ui.serial !== serial) return;
-    if (!padStatus.active && !padStatus.pending && now - lastRead < 600) return;
+    if (!padStatus.active && !padStatus.pending && !padStatus.closing && now - lastRead < 600) return;
     busy = true;
     lastRead = now;
     safe(padUpdate)().finally(() => {
