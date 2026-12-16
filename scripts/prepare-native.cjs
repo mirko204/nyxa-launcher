@@ -10,6 +10,7 @@ const name = 'ffmpeg-9.1-essentials_build';
 const zipSha = 'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd';
 
 async function prepare() {
+  if (process.platform === 'win32') require('./build-audio.cjs');
   if (fs.existsSync(target) && hash(fs.readFileSync(target)) === sha) return;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'myrix-build-'));
   const zip = path.join(dir, 'ffmpeg.zip');

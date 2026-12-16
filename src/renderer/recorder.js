@@ -1,4 +1,42 @@
-let starting = false;
+let starting = false,
+  captureBus = null;
+function micOptions(s) {
+  return { noiseSuppression: !!s.recordFilter, echoCancellation: !!s.recordFilter, autoGainControl: false };
+}
+function updateCaptureGain(k, value) {
+  const node = captureBus?.gains[k];
+  if (node)
+    node.gain.setTargetAtTime(Math.max(0, Math.min(100, value)) / 100, node.context.currentTime, 0.015);
+}
+function makeCaptureBus(ctx, s, mixed) {
+  const gains = {},
+    next = {};
+  function gain(k) {
+    if (gains[k]) return gains[k];
+    const n = ctx.createGain();
+    n.gain.value = Math.max(0, Math.min(100, s[k] ?? 100)) / 100;
+    n.connect(mixed);
+    gains[k] = n;
+    return n;
+  }
+  function pcm({ key, bytes }) {
+    if (!['recordSystemGain', 'recordChatGain'].includes(key) || ctx.state !== 'running') return;
+    const samples = new Int16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 2);
+    const b = ctx.createBuffer(2, samples.length / 2, 48000);
+    for (let ch = 0; ch < 2; ch++) {
+      const channel = b.getChannelData(ch);
+      for (let i = 0; i < channel.length; i++) channel[i] = samples[2 * i + ch] / 32768;
+    }
+    const now = ctx.currentTime;
+    const start = next[key] >= now && next[key] < now + 0.18 ? next[key] : now + 0.035;
+    const src = ctx.createBufferSource();
+    src.buffer = b;
+    src.connect(gain(key));
+    src.start(start);
+    next[key] = start + b.duration;
+  }
+  return { gain, gains, pcm };
+}
 async function toggleRecording(replay = false) {
   if (starting) return;
   if (S.rec) {
@@ -8,32 +46,44 @@ async function toggleRecording(replay = false) {
   starting = true;
   const s = S.settings,
     inputs = [];
+  const isolated = !!(s.recordSystem && s.recordApp);
   let ctx,
     begun = false;
   const cleanup = () => {
     inputs.forEach((stream) => stream.getTracks().forEach((t) => t.stop()));
+    captureBus = null;
+    if (isolated) api['pc:run']('audioStop').catch(() => {});
     ctx?.close();
   };
   try {
     await api['video:source'](S.sourceId || '');
     const display = await navigator.mediaDevices.getDisplayMedia({
       video: { height: { max: s.quality }, frameRate: { max: s.fps } },
-      audio: S.platform === 'win32' && s.recordSystem,
+      audio: S.platform === 'win32' && s.recordSystem && !isolated,
     });
     inputs.push(display);
     const output = new MediaStream(display.getVideoTracks());
-    if (s.recordMic) {
-      const mic = await navigator.mediaDevices.getUserMedia({
-        audio: { noiseSuppression: s.recordFilter, echoCancellation: true },
-      });
-      inputs.push(mic);
-      ctx = new AudioContext();
+    if (s.recordMic || isolated || display.getAudioTracks().length) {
+      ctx = new AudioContext({ sampleRate: 48000 });
       await ctx.resume();
       const mixed = ctx.createMediaStreamDestination();
-      for (const stream of inputs)
-        if (stream.getAudioTracks().length) ctx.createMediaStreamSource(stream).connect(mixed);
+      captureBus = makeCaptureBus(ctx, s, mixed);
+      if (display.getAudioTracks().length)
+        ctx.createMediaStreamSource(display).connect(captureBus.gain('recordSystemGain'));
+      if (s.recordMic) {
+        const mic = await navigator.mediaDevices.getUserMedia({ audio: micOptions(s) });
+        inputs.push(mic);
+        const src = ctx.createMediaStreamSource(mic);
+        if (s.recordFilter) {
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'highpass';
+          filter.frequency.value = 80;
+          src.connect(filter).connect(captureBus.gain('recordMicGain'));
+        } else src.connect(captureBus.gain('recordMicGain'));
+      }
+      if (isolated) await api['pc:run']('audioStart');
       output.addTrack(mixed.stream.getAudioTracks()[0]);
-    } else display.getAudioTracks().forEach((t) => output.addTrack(t));
+    }
     const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((x) =>
       MediaRecorder.isTypeSupported(x),
     );
@@ -102,6 +152,7 @@ async function toggleRecording(replay = false) {
   } catch (e) {
     cleanup();
     if (begun) await api['video:end']().catch(() => {});
+    api['pc:run']('captureError', { message: errMsg(e) }).catch(() => {});
     toast(t('cap.recError'), errMsg(e));
   } finally {
     starting = false;

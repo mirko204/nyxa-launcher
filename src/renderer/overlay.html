@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'"
+    />
+    <title>Myrix • Overlay</title>
+    <link rel="stylesheet" href="overlay.css" />
+  </head>
+  <body>
+    <nav aria-label="Widgets">
+      <img src="../../assets/logo.svg" alt="Myrix" /><time></time><span id="tabs"></span
+      ><button id="reset" title="Rétablir la disposition"></button
+      ><button id="exit" title="Retour au jeu (Échap)"></button>
+    </nav>
+    <section id="sound">
+      <main>
+        <div id="outputs">Lecture des volumes…</div>
+        <div id="apps"></div>
+      </main>
+    </section>
+    <section id="metrics">
+      <main>
+        <div class="data">
+          <div><small>FPS</small><strong id="fps">—</strong></div>
+          <svg viewBox="0 0 170 46" preserveAspectRatio="none">
+            <polyline fill="none" stroke="var(--tint)" stroke-width="2.5" stroke-linejoin="round" />
+          </svg>
+        </div>
+        <div id="usage"></div>
+        <small id="hint"></small>
+      </main>
+    </section>
+    <section id="clips">
+      <main>
+        <div class="line"><small id="status">Prêt</small><span id="duration"></span></div>
+        <div id="buttons"></div>
+      </main>
+    </section>
+    <section id="music">
+      <main><div id="transport"></div></main>
+    </section>
+    <aside role="status" hidden></aside>
+    <script src="icons.js"></script>
+    <script src="overlay.js"></script>
+  </body>
+</html>

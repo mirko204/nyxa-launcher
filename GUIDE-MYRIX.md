@@ -1,4 +1,4 @@
-# Myrix 0.5.3 • Windows x64
+# Myrix 0.6.0 • Windows x64
 
 Cette édition personnelle regroupe les jeux et les commandes du PC. Elle ne modifie pas le shell de Windows. Le centre de contrôle est en français. Les anciennes pages conservent leur choix français / anglais.
 
@@ -14,7 +14,7 @@ Clique sur **Mon PC** en haut à gauche. Essaie les commandes hors jeu, puis ave
 
 | Touche | Action |
 | --- | --- |
-| Ctrl + Maj + Espace | Afficher ou refermer le centre depuis un jeu. Myrix prend le focus. |
+| Ctrl + Maj + Espace | Ouvrir ou fermer l’overlay sur l’écran du pointeur. |
 | Ctrl + K | Rechercher un jeu depuis le launcher |
 | F8 | Capturer l’écran principal |
 | F9 | Démarrer ou arrêter la vidéo, y compris arrêter un replay actif |
@@ -33,9 +33,20 @@ Le fond du jeu remplit l’écran à l’accueil. Pour afficher la bannière ent
 - **Profil et collection** sert à régler l’alimentation et le son par jeu, nommer une collection, choisir une musique locale et placer le jeu en tête. Glisse les cartes sur l’accueil pour changer l’ordre manuel. Un autre tri le remplace.
 - Pour les jeux Steam, Désinstaller ouvre la demande de désinstallation Steam. Ailleurs, Myrix ouvre la liste des applications Windows.
 
+## Overlay en jeu
+
+Utilise **Ctrl + Maj + Espace** ou **Mon PC › Son › Overlay**. Ferme avec Échap ou en cliquant dans le jeu. Le mode fenêtré sans bordures est conseillé, le plein écran exclusif peut masquer cette fenêtre. L’overlay prend le focus et évite de réafficher le launcher. Aucun code ne s’insère dans le jeu.
+
+- Déplace chaque panneau par son titre et redimensionne-le par le coin inférieur droit. La barre du haut masque ou réaffiche les panneaux et la flèche circulaire rétablit la disposition initiale.
+- Le mélangeur agit sur les volumes Windows. Clique sur l’icône du micro pour couper le périphérique sélectionné. Les commandes musicales pilotent la session multimédia Windows.
+- Les températures et la charge GPU dépendent des pilotes. Pour les FPS, active PresentMon dans **Mon PC › Performances** avant la partie.
+- Démarre le replay avant l’action puis garde les dernières secondes avec le bouton du panneau ou F10. Les captures d’écran depuis le panneau visent l’écran de l’overlay. La vidéo garde sa source du menu Clips.
+
 ## Son et profils
 
-Le mélangeur affiche les périphériques actifs et les sessions de la sortie principale. La modification de la sortie ou de l’entrée par défaut utilise une interface Windows qui peut être indisponible sur certaines versions. Une solution de repli ouvre Son Windows. Le changement de sortie ne redirige pas forcément un jeu déjà ouvert. Le retour micro nécessite un casque pour éviter le larsen. Les préréglages d’égalisation concernent la musique de Myrix.
+Le mélangeur affiche les périphériques actifs et les sessions des sorties actives. La modification de la sortie ou de l’entrée par défaut utilise une interface Windows qui peut être indisponible sur certaines versions. Une solution de repli ouvre Son Windows. Le changement de sortie ne redirige pas forcément un jeu déjà ouvert. Le retour micro nécessite un casque pour éviter le larsen. L’égaliseur à 10 bandes s’applique aux musiques locales de Myrix. Pour l’appliquer au PC, Equalizer APO doit déjà être configuré sur ta sortie. Active le mode système, clique sur **Afficher le fichier** et ajoute une fois Myrix-EQ.txt avec Include dans l’éditeur de configuration APO. Myrix actualise ce fichier et désactive son propre filtre musical pour éviter une double correction. Désactiver le mode système remet le fichier à plat.
+
+Dans **Mon PC › Son › Mixage des clips**, laisse PC entier pour le mix habituel ou choisis le processus du jeu en cours sous Windows compatible (build 20348 ou plus récent). Clique sur Actualiser après avoir lancé le jeu. Dans ce second mode, Discord est exclu par défaut. Pour l’ajouter, rejoins un salon et active l’option. Une source absente à l’ouverture bloque la capture isolée. Avec plusieurs processus portant le même nom, vérifie le son par un court essai. Les volumes jeu, Discord et micro modifient seulement le mix enregistré. Les sources et la réduction du bruit micro s’appliquent au démarrage de la capture. L’export comporte une seule piste mixée.
 
 Lorsqu’un jeu est détecté, le premier profil actif peut agir sur le volume principal, Discord, Spotify et Chrome si les sessions existent. Les niveaux vides sont ignorés. Myrix tente de rétablir les valeurs au départ du jeu si elles n’ont pas changé entre-temps. En cas d’arrêt brutal, il peut être nécessaire de rétablir le volume et l’alimentation manuellement. Évite les sessions simultanées pour les essais. Les plans disponibles dépendent du PC.
 
@@ -59,7 +70,7 @@ Pour la manette, appuie sur un bouton après la connexion. A valide, B revient, 
 
 Les écrans avancés, le Wi-Fi, le Bluetooth, les mises à jour de Windows, la gestion des programmes et certaines opérations sur les fichiers utilisent des fenêtres système. Les services web et certains jeux conservent leurs clients. La navigation interne liste jusqu’à 500 entrées par dossier. La bibliothèque de captures liste jusqu’à 600 fichiers. Myrix 0.5 de test ne se met pas automatiquement à jour.
 
-Restent à développer ou à approfondir : routage séparé des pistes et exclusion d’applications des clips, égaliseur système, gestion de quotas de stockage, pilotage des ventilateurs, remappage global et réglages matériels souris/manette, changement automatique de résolution par jeu, couverture intégrale à la manette, réglages DNS intégrés, historique thermique et suivi réseau par processus. Les réglages de fréquence et de HDR ouvrent Windows.
+Restent à développer ou à approfondir : export multipiste, gestion de quotas de stockage, pilotage des ventilateurs, remappage global et réglages matériels souris/manette, changement automatique de résolution par jeu, couverture intégrale à la manette, réglages DNS intégrés, historique thermique et suivi réseau par processus. Les réglages de fréquence et de HDR ouvrent Windows.
 
 ## Vérification
 

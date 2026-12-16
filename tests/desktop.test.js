@@ -8,11 +8,48 @@ const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'myrix-state-'));
 const requireId = require.resolve('electron');
 const mock = {
   app: { getPath: () => temp, isPackaged: false },
-  screen: { getAllDisplays: () => [] },
+  screen: {
+    getAllDisplays: () => [],
+    getCursorScreenPoint: () => ({ x: -1300, y: 0 }),
+    getDisplayNearestPoint: (p) => ({ bounds: { x: -1920, y: 0, width: 1920, height: 1080 } }),
+  },
+  ipcMain: {
+    handle(k, fn) {
+      this[k] = fn;
+    },
+    removeHandler(k) {
+      delete this[k];
+    },
+  },
   globalShortcut: {},
   shell: {},
   dialog: {},
-  BrowserWindow: class {},
+  BrowserWindow: class extends EventEmitter {
+    constructor(options) {
+      super();
+      mock.panel = this;
+      this.options = options;
+      this.webContents = { setWindowOpenHandler() {}, on() {} };
+    }
+    setAlwaysOnTop() {}
+    setContentProtection() {}
+    setMenu() {}
+    show() {
+      this.shown = true;
+    }
+    focus() {}
+    async loadFile(file) {
+      assert.ok(fs.existsSync(file));
+      this.emit('ready-to-show');
+    }
+    isDestroyed() {
+      return !!this.dead;
+    }
+    destroy() {
+      this.dead = true;
+      this.emit('closed');
+    }
+  },
   desktopCapturer: {},
 };
 require.cache[requireId] = { loaded: true, exports: mock };
@@ -29,10 +66,12 @@ test('old settings keep user preferences and acquire new defaults', () => {
   const data = store.load();
   assert.equal(data.settings.accent, '#112233');
   assert.equal(data.settings.recordMic, false);
+  assert.equal(data.settings.recordMicGain, 100);
+  assert.equal(data.settings.recordSystemGain, 100);
   assert.equal(data.settings.replayDuration, 30);
   assert.equal(data.profile.name, 'M');
 });
-test('overlay restores its previous state, sessions persist and file navigation is restricted', async () => {
+test('overlay leaves the launcher minimized, sessions persist and file navigation is restricted', async () => {
   const actions = {},
     events = [],
     calls = [];
@@ -67,12 +106,24 @@ test('overlay restores its previous state, sessions persist and file navigation 
   });
   const run = actions['pc:run'];
   pc.overlay();
-  pc.closeOverlay();
-  assert.deepEqual(calls, ['restore', true, false, 'minimize']);
-  assert.deepEqual(events, [
-    ['pc:overlay', true],
-    ['pc:overlay', false],
-  ]);
+  const w = mock.panel,
+    rpc = mock.ipcMain['overlay:run'];
+  assert.equal(w.options.transparent, true);
+  assert.equal(w.options.x, -1920);
+  assert.equal(w.options.webPreferences.sandbox, true);
+  assert.ok(w.shown);
+  const event = { sender: w.webContents };
+  await assert.rejects(rpc({ sender: {} }, 'state'));
+  await assert.rejects(rpc(event, 'system', { key: 'shutdown' }));
+  await rpc(event, 'layout', { sound: { x: 10, y: 15, w: 308, h: 380 }, bogus: { x: 9 } });
+  assert.equal((await rpc(event, 'state')).layout.sound.x, 10);
+  assert.equal((await rpc(event, 'state')).layout.bogus, undefined);
+  await rpc(event, 'replay');
+  assert.deepEqual(events, [['record:toggle', true]]);
+  pc.overlay();
+  assert.ok(w.dead);
+  await assert.rejects(rpc(event, 'state'));
+  assert.deepEqual(calls, []);
   await assert.rejects(run('browse', { root: 'downloads', parts: ['..'] }));
   await assert.rejects(run('constructor', {}));
   assert.equal((await run('browse', { root: 'documents' }))[0].name, 'myrix-data.json');

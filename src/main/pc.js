@@ -122,8 +122,19 @@ async function ping() {
   }
   return samples;
 }
-module.exports = function ({ h, data, store, win, stats, send, notify, getGames }) {
+module.exports = function ({ h, data, store, win, stats, send, notify, getGames, video, takeScreenshot }) {
   data.shortcuts ||= [];
+  const processAudio = require('./process-audio').create({ native, send, mixer, data });
+  win.webContents?.on('render-process-gone', processAudio.stop);
+  win.webContents?.on('did-start-loading', processAudio.stop);
+  const eq = require('../renderer/equalizer');
+  function eqFile(reveal = false) {
+    const target = path.join(app.getPath('userData'), 'Myrix-EQ.txt');
+    const s = data.settings;
+    const curve = eq.curve(s.eqSystem ? s.eq : 'flat', s.eqCustom);
+    fs.writeFileSync(target, eq.exportText(curve));
+    if (reveal) shell.showItemInFolder(target);
+  }
   const links = () => data.shortcuts.map(({ id, name, type }) => ({ id, name, type }));
   let hud = null;
   function frames() {
@@ -179,6 +190,11 @@ module.exports = function ({ h, data, store, win, stats, send, notify, getGames 
     });
   }
   const ops = {
+    audioAvailable: () => processAudio.supported,
+    captureError: ({ message }) => panel.error(message),
+    audioStart: processAudio.start,
+    audioStop: processAudio.stop,
+    eqFile: () => eqFile(true),
     frames,
     syncHud,
     async batteries() {
@@ -315,6 +331,9 @@ module.exports = function ({ h, data, store, win, stats, send, notify, getGames 
       win.setFullScreen(!win.isFullScreen());
       return win.isFullScreen();
     },
+    openOverlay() {
+      overlay();
+    },
     closeOverlay() {
       closeOverlay();
     },
@@ -355,26 +374,20 @@ module.exports = function ({ h, data, store, win, stats, send, notify, getGames 
       );
     }
   });
-  let previous = null;
-  function closeOverlay() {
-    if (!previous) return;
-    const old = previous;
-    previous = null;
-    win.setAlwaysOnTop(false);
-    send('pc:overlay', false);
-    if (old.hidden) win.hide();
-    else if (old.min) win.minimize();
-    else if (old.background) win.blur();
-  }
-  function overlay() {
-    if (previous) return closeOverlay();
-    previous = { background: !win.isFocused(), hidden: !win.isVisible(), min: win.isMinimized() };
-    if (win.isMinimized()) win.restore();
-    win.setAlwaysOnTop(true, 'screen-saver');
-    win.show();
-    win.focus();
-    send('pc:overlay', true);
-  }
+  const panel = require('./overlay')({
+    data,
+    store,
+    stats,
+    frames,
+    mixer,
+    media: ops.media,
+    send,
+    video,
+    takeScreenshot,
+    notify,
+  });
+  const overlay = panel.toggle,
+    closeOverlay = panel.close;
   let stopping = false;
   const sessions = new Map();
   let chain = Promise.resolve();
@@ -464,9 +477,12 @@ module.exports = function ({ h, data, store, win, stats, send, notify, getGames 
     stop,
     overlay,
     closeOverlay,
+    eqFile,
     quiet: () => [...sessions.values()].some((s) => s.p.quiet),
     shutdown: () => {
       stopping = true;
+      panel.destroy();
+      processAudio.stop();
       for (const id of sessions.keys()) stop(id);
       return chain;
     },

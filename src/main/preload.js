@@ -55,7 +55,8 @@ const api = {};
 for (const ch of channels) api[ch] = invoke(ch);
 
 const events = [
-  'pc:overlay',
+  'audio:pcm',
+  'audio:lost',
   'pc:sessions',
   'pc:gaming',
   'video:replay',

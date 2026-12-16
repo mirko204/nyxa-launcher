@@ -25,9 +25,15 @@ foreach ($flow in @('Render','Capture')) {
         $v.Channels[1].VolumeLevelScalar=[single]($max*(1+[Math]::Min(0,[int]$p.balance)/100))
       }
     }
-    $rows+=@{id=$dev.ID;name=$dev.FriendlyName;kind=$flow;main=$main;volume=[math]::Round($v.MasterVolumeLevelScalar*100);mute=$v.Mute;stereo=($v.Channels.Count -eq 2)}
-    if($flow -ne 'Render' -or !$main){continue}
-    $list=$dev.AudioSessionManager.Sessions
+    $balance=0
+    if($v.Channels.Count -eq 2){
+      $l=$v.Channels[0].VolumeLevelScalar
+      $r=$v.Channels[1].VolumeLevelScalar
+      if([Math]::Max($l,$r) -gt 0){$balance=[math]::Round(100*($r-$l)/[Math]::Max($l,$r))}
+    }
+    $rows+=@{id=$dev.ID;balance=$balance;name=$dev.FriendlyName;kind=$flow;main=$main;volume=[math]::Round($v.MasterVolumeLevelScalar*100);mute=$v.Mute;stereo=($v.Channels.Count -eq 2)}
+    if($flow -ne 'Render'){continue}
+    try {$list=$dev.AudioSessionManager.Sessions} catch {continue}
     for($i=0;$i -lt $list.Count;$i++){
       $s=$list[$i]
       try {
@@ -38,7 +44,7 @@ foreach ($flow in @('Render','Capture')) {
           if($null -ne $p.volume){$vol.Volume=[single]($p.volume/100)}
           if($null -ne $p.mute){$vol.Mute=[bool]$p.mute}
         }
-        if($key){$rows+=@{id=$key;name=$proc;kind='App';volume=[math]::Round($vol.Volume*100);mute=$vol.Mute}}
+        if($key){$rows+=@{id=$key;pid=$s.GetProcessID;device=$dev.FriendlyName;name=$proc;kind='App';volume=[math]::Round($vol.Volume*100);mute=$vol.Mute}}
       }catch{continue}
     }
   }

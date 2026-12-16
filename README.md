@@ -1,8 +1,10 @@
-# Myrix 0.5.3
+# Myrix 0.6.0
 
 Lis [le guide de cette édition](GUIDE-MYRIX.md) avant de démarrer. Les sections historiques ci-dessous décrivent le projet antérieur.
 
 ## Reproduire la version
+
+Le module Windows de capture audio par application se compile avec Visual Studio Build Tools, C++ x64 et un SDK Windows 11 récent. Il est inclus dans la version installable. Le développement sans Visual Studio reste possible en mode audio global.
 
 Depuis Windows x64 avec Node.js 24 et npm, exécuter `npm ci`, `npm test` puis `npm start`. La préparation télécharge FFmpeg 9.1 Essentials depuis GyanD sur GitHub si nécessaire. Elle vérifie les empreintes SHA-256 de l’archive et du binaire. Windows utilise tar.exe et Linux utilise unzip. Les licences et références des dépendances natives figurent dans `native/`. Pour le test vidéo synthétique sous Linux il faut FFmpeg et FFprobe sur le PATH.
 

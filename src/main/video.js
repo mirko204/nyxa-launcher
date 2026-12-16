@@ -56,7 +56,7 @@ module.exports = function ({ h, data, send, notify, captures, gameRunningName, f
       ...(replay ? ['-f', 'segment', '-segment_time', '2', '-reset_timestamps', '1'] : []),
       file,
     ];
-    const j = (job = { ...run(args, dir, true), file, dir, replay, length });
+    const j = (job = { ...run(args, dir, true), file, dir, replay, length, started: Date.now() });
     j.done.catch(() => {
       if (job === j && !j.ending) send('video:error');
     });
@@ -96,7 +96,7 @@ module.exports = function ({ h, data, send, notify, captures, gameRunningName, f
     return j.ending;
   }
   h('video:end', finish);
-  h('video:save', async () => {
+  async function saveReplay() {
     const j = job;
     if (!j?.replay || busy) throw Error('Active le replay et attends quelques secondes.');
     busy = true;
@@ -111,7 +111,8 @@ module.exports = function ({ h, data, send, notify, captures, gameRunningName, f
       busy = false;
       if (job !== j) fs.rm(j.dir, { recursive: true, force: true }, () => {});
     }
-  });
+  }
+  h('video:save', saveReplay);
   let exporting = false;
   h('video:export', async (file, start, end, vertical, quality) => {
     if (exporting) throw Error('Export en cours');
@@ -157,6 +158,9 @@ module.exports = function ({ h, data, send, notify, captures, gameRunningName, f
   });
   return {
     finish,
+    saveReplay,
+    status: () =>
+      job ? { replay: job.replay, length: job.length, started: job.started, ending: !!job.ending } : null,
     active: () => !!job,
     busy: () => !!job || exporting,
     pick: async () => {

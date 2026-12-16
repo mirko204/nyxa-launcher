@@ -25,7 +25,6 @@ const ui = {
   tab: 'quick',
   serial: 0,
   game: null,
-  overlay: false,
   root: 'downloads',
   parts: [],
   audio: [],
@@ -62,34 +61,117 @@ const modes = [
   ['pro', 'Compétitif'],
 ];
 let graph;
-function setEqualizer(preset) {
+function setEqualizer(preset, custom = S.settings.eqCustom) {
   if (!graph) {
     const ctx = new AudioContext(),
       src = ctx.createMediaElementSource(audioMusic);
-    const nodes = [100, 350, 1200, 3500, 10000].map((f) => {
-      const n = ctx.createBiquadFilter();
-      n.type = 'peaking';
-      n.frequency.value = f;
-      n.Q.value = 0.85;
-      return n;
+    const input = ctx.createGain();
+    src.connect(input);
+    const nodes = myrixEQ.frequencies.map((f) => {
+      const node = ctx.createBiquadFilter();
+      node.type = 'peaking';
+      node.frequency.value = f;
+      node.Q.value = 1.41;
+      return node;
     });
     nodes
       .reduce((a, b) => {
         a.connect(b);
         return b;
-      }, src)
+      }, input)
       .connect(ctx.destination);
-    graph = { ctx, nodes };
+    graph = { ctx, nodes, input };
   }
-  const values = {
-    flat: [0, 0, 0, 0, 0],
-    bass: [6, 2, 0, -1, 0],
-    clear: [-2, -1, 1, 3, 2],
-    cinema: [4, 0, -2, 1, 3],
-  }[preset] || [0, 0, 0, 0, 0];
-  graph.nodes.forEach((n, i) => (n.gain.value = values[i]));
-  graph.ctx.resume();
+  const values = myrixEQ.curve(S.settings.eqSystem ? 'flat' : preset, custom);
+  graph.nodes.forEach((n, i) => n.gain.setTargetAtTime(values[i], graph.ctx.currentTime, 0.015));
+  graph.input.gain.setTargetAtTime(10 ** (myrixEQ.preamp(values) / 20), graph.ctx.currentTime, 0.015);
+  graph.ctx.resume().catch(() => {});
 }
+function bands(s) {
+  const curve = myrixEQ.curve(s.eq, s.eqCustom);
+  return myrixEQ.frequencies
+    .map(
+      (f, i) =>
+        `<label>${sliderH('band:' + i, curve[i], -12, 12)}<b>${f >= 1000 ? f / 1000 + 'k' : f}</b></label>`,
+    )
+    .join('');
+}
+function eqCard(s) {
+  return card(
+    'Égaliseur · 10 bandes',
+    row(
+      'Préréglage',
+      select('eq', [
+        ['flat', 'Neutre'],
+        ['fps', 'FPS · Pas'],
+        ['music', 'Musique'],
+        ['cinema', 'Cinéma'],
+        ['bass', 'Basses'],
+        ['clear', 'Clarté'],
+        ['custom', 'Personnalisé'],
+      ]),
+    ) +
+      '<div id="bands">' +
+      bands(s) +
+      '</div>' +
+      note('Fréquences en Hz · Réglage de −12 à +12 dB avec compensation du gain.') +
+      row('Mode système · Equalizer APO', check('eqSystem')) +
+      '<div id="eq-help">' +
+      eqHelp(s) +
+      '</div>',
+  );
+}
+function eqHelp(s) {
+  return s.eqSystem
+    ? note(
+        'Ajoute une fois Myrix-EQ.txt à la configuration de ta sortie dans Equalizer APO avec Include. Myrix met ensuite le fichier à jour. Le filtre interne est suspendu.',
+      ) + btn('eqFile', 'Afficher le fichier', 'folder')
+    : note(
+        'L’égaliseur agit sur les musiques de Myrix. Le mode système nécessite Equalizer APO déjà installé.',
+      );
+}
+function audioRecorder(s) {
+  return card(
+    'Mixage des clips',
+    row('Enregistrer le son du PC', check('recordSystem')) +
+      '<div id="isolation">Lecture des sources…</div>' +
+      row('PC ou jeu (%)', sliderH('recordSystemGain', s.recordSystemGain)) +
+      '<div id="voice">' +
+      voiceRows(s) +
+      '</div>' +
+      row('Inclure le micro', check('recordMic')) +
+      row('Micro (%)', sliderH('recordMicGain', s.recordMicGain)) +
+      row('Réduction de bruit et d’écho', check('recordFilter')) +
+      note(
+        'Les volumes du mixage agissent en direct. Les sources et le filtre changent à la prochaine capture. Une seule piste audio est enregistrée.',
+      ),
+  );
+}
+function voiceRows(s) {
+  return !s.recordApp
+    ? note('Le son du PC inclut toutes les applications audibles sur la sortie capturée.')
+    : row('Ajouter Discord au jeu', check('recordChat')) +
+        row('Discord (%)', sliderH('recordChatGain', s.recordChatGain));
+}
+function sourceOptions(list) {
+  const current = S.settings.recordApp;
+  const names = [
+    ...new Set(
+      list
+        .filter((d) => d.kind === 'App' && d.pid && !/^discord(ptb|canary)?$/i.test(d.name))
+        .map((d) => d.name),
+    ),
+  ];
+  if (current && !names.includes(current)) names.unshift([current, current + ' · inactif']);
+  const field = select('recordApp', [['', 'PC entier'], ...names]);
+  return (
+    row('Source audio', field) +
+    note(
+      'Sélectionne le processus du jeu en cours pour isoler son audio. Si la source manque, l’enregistrement est bloqué.',
+    )
+  );
+}
+
 const audioMusic = new Audio();
 audioMusic.loop = true;
 function ambience() {
@@ -112,10 +194,6 @@ setInterval(tickClock, 1500);
 document.addEventListener('visibilitychange', ambience);
 function closeHub() {
   if (hub.open) hub.close();
-  if (ui.overlay) {
-    ui.overlay = false;
-    callPC('closeOverlay');
-  }
   ui.serial++;
   clearInterval(ui.timer);
   stopMic();
@@ -206,7 +284,7 @@ function controlsAudio(list, quickMode) {
       .map((d, i) =>
         quickMode && !d.main
           ? ''
-          : `<div class="mix"><small>${{ App: 'Application', Render: 'Sortie', Capture: 'Entrée' }[d.kind]}${d.main ? ' • par défaut' : ''}</small><b>${esc(d.name)}</b>${!quickMode && !d.main && d.kind !== 'App' ? btn('choose:' + i, 'Utiliser par défaut') : ''}${row('', sliderH('vol:' + i, d.volume) + btn('mute:' + i, d.mute ? 'Réactiver' : 'Muet', null, d.mute))}${!quickMode && d.stereo ? row('G / D', sliderH('bal:' + i, 0, -100, 100)) : ''}</div>`,
+          : `<div class="mix"><small>${{ App: 'Application', Render: 'Sortie', Capture: 'Entrée' }[d.kind]}${d.main ? ' • par défaut' : d.device ? ' • ' + esc(d.device) : ''}</small><b>${esc(d.name)}</b>${!quickMode && !d.main && d.kind !== 'App' ? btn('choose:' + i, 'Utiliser par défaut') : ''}${row('', sliderH('vol:' + i, d.volume) + btn('mute:' + i, d.mute ? 'Réactiver' : 'Muet', null, d.mute))}${!quickMode && d.stereo ? row('G / D', sliderH('bal:' + i, d.balance ?? 0, -100, 100)) : ''}</div>`,
       )
       .join('') || note('Aucun périphérique actif.')
   );
@@ -216,9 +294,25 @@ async function loadAudio(serial) {
   if (!dest) return;
   try {
     const rows = await callPC('mixer');
-    if (ui.serial === serial) dest.innerHTML = controlsAudio(rows, ui.tab === 'quick');
+    if (ui.serial !== serial) return;
+    dest.innerHTML = controlsAudio(rows, ui.tab === 'quick');
+    if (ui.tab === 'audio') {
+      const supported = await callPC('audioAvailable');
+      if (ui.serial !== serial) return;
+      $('#isolation').innerHTML = supported
+        ? sourceOptions(rows)
+        : note(
+            'La capture par application nécessite une version compatible de Windows et le module audio de Myrix.',
+          ) +
+          (S.settings.recordApp
+            ? row('Source', select('recordApp', [['', 'PC entier'], S.settings.recordApp]))
+            : '');
+    }
   } catch (e) {
-    if (ui.serial === serial) dest.innerHTML = note(errMsg(e));
+    if (ui.serial === serial) {
+      dest.innerHTML = note(errMsg(e));
+      if ($('#isolation')) $('#isolation').textContent = 'Sources indisponibles';
+    }
   }
 }
 let mic;
@@ -234,7 +328,7 @@ async function micTest() {
     stopMic();
     return openHub('audio');
   }
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: micOptions(S.settings) });
   if (!hub.open || ui.tab !== 'audio') {
     stream.getTracks().forEach((t) => t.stop());
     return;
@@ -422,32 +516,23 @@ function content(tab) {
     case 'quick':
       return quick();
     case 'audio':
-      return (
-        card('Sorties, micros et applications', '<div id="mix-main">Lecture des volumes…</div>') +
-        card(
-          'Test du microphone',
-          note('Branche un casque avant d’activer le retour. Le test reste local.') +
-            '<div id="mic-test">' +
-            btn('mic', 'Tester le micro', 'activity') +
-            '</div>' +
-            btn('tone', 'Tester les haut-parleurs') +
-            row(
-              'Musique de Myrix',
-              select(
-                'eq',
-                [
-                  ['flat', 'Neutre'],
-                  ['bass', 'Basses'],
-                  ['clear', 'Clarté'],
-                  ['cinema', 'Cinéma'],
-                ],
-                s.eq || 'flat',
-              ),
-            ) +
-            '<h3>Périphérique par défaut</h3>' +
-            sysButtons({ audio: 'Son Windows', mixer: 'Routage par application', bluetooth: 'Bluetooth' }),
-        )
-      );
+      return `<div class="audio-stack">${card(
+        'Mélangeur Windows',
+        flex(btn('reloadMix', 'Actualiser', 'refresh'), btn('overlay', 'Overlay · ' + s.overlayKey, 'grid')) +
+          '<div id="mix-main">Lecture des volumes…</div>',
+      )}
+       ${card(
+         'Test du microphone',
+         note('Branche un casque avant d’activer le retour. Le test reste local.') +
+           '<div id="mic-test">' +
+           btn('mic', 'Tester le micro', 'activity') +
+           '</div>' +
+           btn('tone', 'Tester les haut-parleurs') +
+           '<h3>Périphérique par défaut</h3>' +
+           sysButtons({ audio: 'Son Windows', mixer: 'Routage par application', bluetooth: 'Bluetooth' }),
+       )}</div>
+       <div class="audio-stack">${eqCard(s)}${audioRecorder(s)}</div>`;
+
     case 'performance':
       return (
         card('En direct', '<div class="metrics" id="metrics"></div><div id="processor"></div>', true) +
@@ -607,7 +692,8 @@ function content(tab) {
             row('Hauteur maximale', select('quality', [720, 1080, 1440, 2160])) +
             row('Images/s demandées', select('fps', [30, 60, 120])) +
             row('Débit vidéo (Mb/s)', sliderH('bitrate', s.bitrate, 4, 50)) +
-            row('Son du PC entier', check('recordSystem')) +
+            row(s.recordApp ? 'Son du jeu · ' + s.recordApp : 'Son du PC entier', check('recordSystem')) +
+            btn('tab:audio', 'Mixage des clips', 'activity') +
             row('Microphone', check('recordMic')) +
             row('Réduction de bruit micro', check('recordFilter')) +
             note(
@@ -650,7 +736,7 @@ function content(tab) {
         card(
           'Commandes',
           note('Raccourcis globaux modifiables dans Réglages › Captures.') +
-            row('Centre de contrôle', esc(s.overlayKey)) +
+            row('Overlay en jeu · ' + s.overlayKey, btn('overlay', 'Ouvrir', 'grid')) +
             row('Replay', esc(s.replayKey)) +
             row('Plein écran', 'F11') +
             btn('reset', 'Rétablir les réglages visuels') +
@@ -774,6 +860,8 @@ hub.addEventListener(
       case 'os':
       case 'media':
         return callPC(k === 'os' ? 'system' : 'media', { key: v });
+      case 'overlay':
+        return callPC('openOverlay');
       case 'full':
         closeHub();
         return callPC('fullscreen');
@@ -792,6 +880,10 @@ hub.addEventListener(
         if (serial === ui.serial) $('#mix-main').innerHTML = controlsAudio(rows, ui.tab === 'quick');
         return;
       }
+      case 'eqFile':
+        return callPC('eqFile');
+      case 'reloadMix':
+        return loadAudio(ui.serial);
       case 'tone':
         return beep(640);
       case 'mic':
@@ -996,7 +1088,16 @@ hub.addEventListener(
   }),
 );
 hub.addEventListener('input', (e) => {
-  if (e.target.type === 'range') e.target.nextElementSibling.textContent = e.target.value;
+  const el = e.target;
+  if (el.type !== 'range') return;
+  el.nextElementSibling.textContent = el.value;
+  const [k, i] = (el.dataset.hset || '').split(':');
+  if (['recordMicGain', 'recordChatGain', 'recordSystemGain'].includes(k)) updateCaptureGain(k, +el.value);
+  if (k === 'band') {
+    const values = myrixEQ.curve(S.settings.eq, S.settings.eqCustom);
+    values[i] = +el.value;
+    setEqualizer('custom', values);
+  }
 });
 hub.addEventListener(
   'change',
@@ -1008,7 +1109,19 @@ hub.addEventListener(
     if (['quiet', 'plan', 'duration', 'vertical', 'crf'].includes(k)) return;
     if (k === 'vol' || k === 'bal') {
       const d = ui.audio[i];
-      return callPC('mixer', { id: d.id, [k === 'vol' ? 'volume' : 'balance']: +v });
+      const serial = ui.serial;
+      const updated = await callPC('mixer', { id: d.id, [k === 'vol' ? 'volume' : 'balance']: +v });
+      const fresh = updated.find((item) => item.id === d.id);
+      if (fresh && serial === ui.serial) Object.assign(d, fresh);
+      return;
+    }
+    if (k === 'band') {
+      const values = myrixEQ.curve(S.settings.eq, S.settings.eqCustom);
+      values[i] = +v;
+      await setSetting({ eq: 'custom', eqCustom: values });
+      $('#hub [data-hset="eq"]').value = 'custom';
+      setEqualizer('custom');
+      return;
     }
     if (k === 'brightness') return callPC(k, { value: +v });
     if (k === 'hear') {
@@ -1017,21 +1130,17 @@ hub.addEventListener(
     }
     if (k === 'sourceId') S.sourceId = v;
     else await setSetting({ [k]: typeof S.settings[k] === 'number' ? Number(v) : v });
-    if (k === 'eq') setEqualizer(v);
+    if (k === 'eq' || k === 'eqSystem') {
+      setEqualizer(S.settings.eq);
+      $('#bands').innerHTML = bands(S.settings);
+      $('#eq-help').innerHTML = eqHelp(S.settings);
+    }
+    if (k === 'recordApp') $('#voice').innerHTML = voiceRows(S.settings);
     if (k === 'hud') await callPC('syncHud');
     if (k === 'consoleMode') flash('Le mode choisi s’appliquera au prochain démarrage.');
     if (k === 'replayDuration' || k === 'bitrate') openHub('record');
   }),
 );
-api.on('pc:overlay', (on) => {
-  if (on) {
-    ui.overlay = true;
-    openHub();
-  } else {
-    ui.overlay = false;
-    closeHub();
-  }
-});
 api.on('pc:gaming', (on) => {
   document.body.classList.toggle('ingame', on);
   $$('#bg video').forEach((v) => (on ? v.pause() : v.play().catch(() => {})));

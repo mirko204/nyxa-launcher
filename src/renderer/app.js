@@ -829,7 +829,7 @@ function captureSettingsHtml() {
     <div class="two-col">
       <div>
         <div class="group-title">${t('cap.shortcuts')}</div>
-        ${['overlayKey', 'replayKey'].map((k, i) => settingRow(i ? 'Replay' : 'Centre de contrôle', '', `<button class="keycap" data-key="${k}">${icon('keyboard', 14)} ${esc(s[k])}</button>`)).join('')}
+        ${['overlayKey', 'replayKey'].map((k, i) => settingRow(i ? 'Replay' : 'Overlay en jeu', '', `<button class="keycap" data-key="${k}">${icon('keyboard', 14)} ${esc(s[k])}</button>`)).join('')}
         ${settingRow(t('cap.keyShot'), t('cap.keyShot.d'), `<button class="keycap" data-key="screenshotKey">${icon('keyboard', 14)} ${esc(s.screenshotKey)}</button>`)}
         ${settingRow(t('cap.keyRec'), t('cap.keyRec.d'), `<button class="keycap" data-key="recordKey">${icon('keyboard', 14)} ${esc(s.recordKey)}</button>`)}
         ${settingRow(t('cap.sound'), t('cap.sound.d'), toggle('captureSound'))}
@@ -1449,6 +1449,12 @@ async function init() {
     renderChrome();
     if (document.hasFocus() && !S.settings.dnd && !S.running.some((id) => gameById(id)?.pc?.quiet))
       toast(n.title, n.body);
+  });
+  api.on('audio:pcm',chunk=>captureBus?.pcm(chunk));
+  api.on('audio:lost',()=>{
+    if(S.rec?.recorder.state==='recording') S.rec.recorder.stop();
+    api['pc:run']('captureError',{message:'Audio interrompu. Vérifie le jeu et Discord dans Mon PC › Son.'}).catch(()=>{});
+    toast('Capture audio interrompue','Vérifie le jeu et Discord dans Mon PC › Son.');
   });
   api.on('record:toggle', toggleRecording);
   api.on('captures:changed', () => {

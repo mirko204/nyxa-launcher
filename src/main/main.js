@@ -444,8 +444,7 @@ function gameRunningName() {
 const fileSafe = (s) => s.replace(/[\\/:*?"<>|]+/g, '').trim() || 'Capture';
 const stamp = () => new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
 
-async function takeScreenshot() {
-  const d = screen.getPrimaryDisplay();
+async function takeScreenshot(d = screen.getPrimaryDisplay()) {
   const size = {
     width: Math.round(d.size.width * d.scaleFactor),
     height: Math.round(d.size.height * d.scaleFactor),
@@ -709,6 +708,14 @@ function ipc() {
   h('settings:set', (patch) => {
     const prev = { ...data.settings };
     Object.assign(data.settings, patch);
+    if ((prev.eqSystem || data.settings.eqSystem) && ['eq', 'eqCustom', 'eqSystem'].some((k) => k in patch)) {
+      try {
+        pc.eqFile();
+      } catch {
+        Object.assign(data.settings, prev);
+        throw Error('Impossible de mettre à jour le profil Equalizer APO.');
+      }
+    }
     store.save();
     applySettings(prev);
     return data.settings;
@@ -821,6 +828,8 @@ app.whenReady().then(async () => {
     data,
     store,
     win,
+    video,
+    takeScreenshot,
     stats: systemStats,
     send,
     notify,
