@@ -32,8 +32,8 @@ static void correct(SHORT& x, SHORT& y, Settings c){
     }else y=axis(-b*k,0);
 }
 static DWORD physical=0;
-static void CALLBACK rumble(PVIGEM_CLIENT,PVIGEM_TARGET,UCHAR big,UCHAR small,UCHAR,LPVOID){
-    XINPUT_VIBRATION v{WORD(big*257),WORD(small*257)};
+static void CALLBACK rumble(PVIGEM_CLIENT,PVIGEM_TARGET,UCHAR largeMotor,UCHAR smallMotor,UCHAR,LPVOID){
+    XINPUT_VIBRATION v{WORD(largeMotor*257),WORD(smallMotor*257)};
     XInputSetState(physical,&v);
 }
 static bool config(std::string& line,Settings& l,Settings& r){
