@@ -16,6 +16,16 @@ const hubTabs = {
   system: ['drive', 'Système'],
   custom: ['palette', 'Préférences'],
 };
+const dock = document.createElement('nav');
+dock.id = 'pc-dock';
+dock.setAttribute('aria-label', 'Mon PC');
+dock.innerHTML = '<div><header><span id="pc-net"></span>Mon PC<time id="pc-time"></time></header>' +
+  Object.entries(hubTabs).map(([key,[glyph,label]]) =>
+    '<button data-hub="'+key+'">'+icon(glyph,18)+esc(label)+'</button>').join('') + '</div>';
+document.body.append(dock);
+dock.onkeydown = e => { if(e.key==='Escape') document.activeElement.blur(); };
+dock.onmousedown = e => { if(e.target.closest('button')) e.preventDefault(); };
+let disposeDisplay;
 const specific = {
   profile: ['gamepad', 'Profil du jeu'],
   art: ['image', 'Visuels du jeu'],
@@ -184,6 +194,8 @@ function closeHub() {
   if (hub.open) hub.close();
   ui.serial++;
   clearInterval(ui.timer);
+  disposeDisplay?.();
+  disposeDisplay = null;
   activeMix?.dispose();
   stopMic();
 }
@@ -467,7 +479,10 @@ async function mount(serial) {
     const batteries = await callPC('batteries');
     put('#batteries', batteries?.map((b) => row(b.name, esc(b.level))).join('') || '');
   } else if (ui.tab === 'audio') loadAudio(serial);
-  else if (ui.tab === 'screen') await hardware(serial);
+  else if (ui.tab === 'screen') {
+    disposeDisplay = mountDisplay($('#display-panel'));
+    await hardware(serial);
+  }
   else if (ui.tab === 'spotify') await mountSpotify(serial);
   else if (ui.tab === 'files') {
     const files = await callPC('browse', { root: ui.root, parts: ui.parts });
@@ -550,6 +565,7 @@ function content(tab) {
       );
     case 'screen':
       return (
+        '<div id="display-panel" class="wide"></div>' +
         card(
           'Écrans détectés',
           '<div id="hw"></div>' + row('Luminosité interne', sliderH('brightness', 60, 1)),
@@ -785,6 +801,8 @@ function openHub(tab = 'quick', game) {
   const serial = ++ui.serial;
   ui.tab = tab;
   clearInterval(ui.timer);
+  disposeDisplay?.();
+  disposeDisplay = null;
   activeMix?.dispose();
   stopMic();
   closeLayer();

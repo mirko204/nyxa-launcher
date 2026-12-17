@@ -1,6 +1,14 @@
-# Myrix 0.8.2 • Windows x64
+# Myrix 0.9.0 • Windows x64
 
 Cette édition personnelle regroupe les jeux et les commandes du PC. Elle ne modifie pas le shell de Windows. Le centre de contrôle est en français. Les anciennes pages conservent leur choix français / anglais.
+
+## Écrans
+
+Passe la souris sur le bord gauche de Myrix et choisis Écrans. Sélectionne le moniteur puis un mode ou Personnalisée. Saisis la largeur, la hauteur et la fréquence, puis clique sur Tester. Sans confirmation sous 15 secondes, le module tente de restaurer les valeurs précédentes. Si l’image disparaît, attends sans toucher au clavier.
+
+Les modes personnalisés et la mise à l’échelle dépendent du pilote AMD et du moniteur. Les couleurs AMD disponibles et le gamma/RVB Windows varient selon le mode et le HDR. Sur le bureau, les curseurs lancent un aperçu. Réinitialiser rappelle les réglages du premier essai de la session Myrix. Un jeu en plein écran exclusif peut imposer ses propres réglages.
+
+Pour un profil, remplace Bureau par le nom du jeu. Teste et enregistre. Myrix restaure le bureau puis applique le profil au démarrage détecté du jeu et l’annule à la fin. Supprimer le profil conserve les modes créés dans le pilote.
 
 ## Synchronisation des heures Epic
 

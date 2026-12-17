@@ -245,7 +245,9 @@ module.exports = function ({ h, data, store, win, stats, send, notify, getGames,
       hud?.showInactive();
     });
   }
+  const display = require('./display')({ native, data, store, notify, getGames });
   const ops = {
+    display: display.call,
     spotify: spotify.call,
     apo: apo.setup,
     peaks: levels,
@@ -428,6 +430,7 @@ module.exports = function ({ h, data, store, win, stats, send, notify, getGames,
     chain = chain.then(fn).catch(() => notify('Profil', 'Certains réglages sont indisponibles.'));
   }
   function start(id, exe) {
+    display.start(id);
     const p = profile(data.overrides[id]?.pc);
     const values = [];
     const sample = () => {
@@ -474,6 +477,7 @@ module.exports = function ({ h, data, store, win, stats, send, notify, getGames,
     });
   }
   function stop(id) {
+    display.stop(id);
     const record = sessions.get(id);
     if (!record) return;
     clearInterval(record.timer);
@@ -526,7 +530,7 @@ module.exports = function ({ h, data, store, win, stats, send, notify, getGames,
       stopPeaks();
       processAudio.stop();
       for (const id of sessions.keys()) stop(id);
-      return Promise.all([chain, restored]);
+      return Promise.all([chain, restored, display.shutdown()]);
     },
   };
 };

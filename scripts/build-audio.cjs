@@ -26,6 +26,7 @@ if (!fs.existsSync(where) && !process.env.GITHUB_ACTIONS) {
   ).trim();
   if (!installation) throw Error('Visual Studio C++ x64 requis');
   const batch = path.join(installation, 'VC', 'Auxiliary', 'Build', 'vcvars64.bat');
+  require('./build-screen.cjs')(batch);
   const command =
     'call "' +
     batch +

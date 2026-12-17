@@ -9,3 +9,4 @@ dist/
 /.pad-build/
 /native/pad-check.exe
 /native/epic-time/
+/native/display.exe
