@@ -121,3 +121,25 @@ test('rollback after incomplete driver writes or a failed external probe', () =>
   restore(io, rec);
   assert.deepEqual(state, orig);
 });
+test('8BitDo composite receiver: hide game interfaces and verified XUSB only', () => {
+  const base = 'USB\\VID_2DC8&PID_3100\\ABC';
+  const usb = 'USB\\VID_2DC8&PID_3100&MI_00\\DEF';
+  const rows = [0, 1, 2, 3].map((i) => ({
+    present: true,
+    gamingDevice: i < 2,
+    baseContainerDeviceInstancePath: base,
+    deviceInstancePath: 'HID\\VID_2DC8&PID_3100&MI_0' + i + (i === 2 ? '&IG_00' : '') + '\\ZZ',
+  }));
+  const { io, state } = mock();
+  io.inventory = () => devices(...rows);
+  io.interfaces = () => [[usb, base.toLowerCase()]];
+  io.probe = () => (state.on ? 0 : 3);
+  begin(io);
+  assert.deepEqual(state.hidden, [...rows.slice(0, 3).map((r) => r.deviceInstancePath), usb]);
+  restore(io, io.record);
+  assert.deepEqual(state.hidden, []);
+  assert.throws(() =>
+    selectPad(devices(...rows, { ...rows[0], baseContainerDeviceInstancePath: base + '2' })),
+  );
+  assert.throws(() => selectPad(devices(...rows), () => [[usb, base + '2']], 3));
+});

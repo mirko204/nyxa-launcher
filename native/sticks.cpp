@@ -3,6 +3,10 @@
 #define VIGEM_DYNAMIC
 #include <windows.h>
 #include <Xinput.h>
+#include <setupapi.h>
+#include <cfgmgr32.h>
+#pragma comment(lib,"setupapi.lib")
+#pragma comment(lib,"cfgmgr32.lib")
 #include <ViGEm/Client.h>
 #include <cmath>
 #include <algorithm>
@@ -91,7 +95,26 @@ static unsigned connectedSlots(){
     for(DWORD i=0;i<4;i++)if(XInputGetState(i,&pad)==ERROR_SUCCESS)mask|=1u<<i;
     return mask;
 }
+// Pair each live XUSB function with its actual Windows parent, never a guessed MI number.
+static int interfaces(){
+    HDEVINFO devices=SetupDiGetClassDevsA(nullptr,"USB",nullptr,DIGCF_ALLCLASSES|DIGCF_PRESENT);
+    if(devices==INVALID_HANDLE_VALUE)return 11;
+    SP_DEVINFO_DATA info{};
+    info.cbSize=sizeof(info);
+    for(DWORD i=0;SetupDiEnumDeviceInfo(devices,i,&info);++i){
+        char service[256]={},id[MAX_DEVICE_ID_LEN]={},parent[MAX_DEVICE_ID_LEN]={};
+        DEVINST up;
+        if(!SetupDiGetDeviceRegistryPropertyA(devices,&info,SPDRP_SERVICE,nullptr,
+            reinterpret_cast<PBYTE>(service),sizeof(service)-1,nullptr)||_strnicmp(service,"xusb",4))continue;
+        if(CM_Get_Device_IDA(info.DevInst,id,sizeof(id),0)!=CR_SUCCESS)continue;
+        if(CM_Get_Parent(&up,info.DevInst,0)==CR_SUCCESS)CM_Get_Device_IDA(up,parent,sizeof(parent),0);
+        printf("%s\t%s\n",id,parent);
+    }
+    SetupDiDestroyDeviceInfoList(devices);
+    return 0;
+}
 int main(int argc,char** argv){
+    if(argc==2 && !strcmp(argv[1],"--interfaces"))return interfaces();
     if(argc==2 && !strcmp(argv[1],"--wait")){
         // No virtual target or settings changes while the receiver is asleep.
         HANDLE pipe=GetStdHandle(STD_INPUT_HANDLE);

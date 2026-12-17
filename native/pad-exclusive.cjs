@@ -10,25 +10,53 @@ const fail = (code) => {
 const has = (list, name) => list.some((v) => v.toUpperCase() === name.toUpperCase());
 const safeId = (id) =>
   typeof id === 'string' && /^(HID|USB|XUSB)\\[A-Z0-9_&.{}-]+\\[A-Z0-9_&.{}-]+$/i.test(id);
-function selectPad(json) {
+function selectPad(json, interfaces = () => [], mask = 0) {
+  const upper = (v) => String(v || '').toUpperCase();
   const all = JSON.parse(json)
-    .flatMap((group) => group.devices)
+    .flatMap((group) =>
+      group.devices.map((d) => ({
+        ...d,
+        brand:
+          /8bitdo/i.test([group.friendlyName, d.vendor, d.product].join(' ')) ||
+          /^HID\\VID_2DC8&/i.test(d.deviceInstancePath),
+      })),
+    )
     .filter((d) => d.present);
-  const pads = all.filter(
-    (d) =>
-      d.gamingDevice &&
-      /^HID\\VID_/i.test(d.deviceInstancePath) &&
-      (d.xusbDeviceInstancePath || /&IG_[0-9A-F]{2}/i.test(d.deviceInstancePath)),
-  );
-  const base = pads[0]?.baseContainerDeviceInstancePath;
-  if (!/^USB\\VID_/i.test(base) || pads.some((d) => d.baseContainerDeviceInstancePath !== base)) fail(12);
-  // Never cloak a receiver that also serves a keyboard, mouse or other HID.
-  if (all.some((d) => d.baseContainerDeviceInstancePath === base && !pads.includes(d))) fail(12);
-  const ids = [
-    ...new Set(pads.flatMap((d) => [d.deviceInstancePath, base, d.xusbDeviceInstancePath].filter(Boolean))),
-  ];
+  const pads = all.filter((d) => {
+    if (!/^HID\\VID_/i.test(d.deviceInstancePath) || /keyboard|mouse|clavier|souris/i.test(d.usage))
+      return false;
+    const ig = /&IG_[0-9A-F]{2}/i.test(d.deviceInstancePath);
+    return (
+      (d.gamingDevice && (d.brand || ig || d.xusbDeviceInstancePath)) ||
+      (d.brand && (ig || /^(game ?pad|joystick)$/i.test(d.usage)))
+    );
+  });
+  const base = upper(pads[0]?.baseContainerDeviceInstancePath);
+  const branded = pads.some((d) => d.brand);
+  if (
+    !safeId(base) ||
+    !/^USB\\VID_/i.test(base) ||
+    pads.some((d) => upper(d.baseContainerDeviceInstancePath) !== base)
+  )
+    fail(12);
+  const mixed = all.some((d) => upper(d.baseContainerDeviceInstancePath) === base && !pads.includes(d));
+  if (mixed && !branded) fail(12);
+  const ids = pads.map((d) => d.deviceInstancePath);
+  // On composite receivers never cloak the entire parent or accessory interfaces.
+  const children = branded
+    ? interfaces()
+        .filter(([id, parent]) => upper(parent) === base && /^USB\\VID_[^\\]+&MI_[0-9A-F]{2}\\/i.test(id))
+        .map(([id]) => id)
+    : [];
+  if (mask & (mask - 1) && (!branded || !children.length || pads.length < 2)) fail(12);
+  if (!mixed && !children.length) ids.push(base);
+  ids.push(...children);
+  for (const d of pads) {
+    const id = d.xusbDeviceInstancePath;
+    if (id && ((!mixed && !children.length) || /^XUSB\\/i.test(id))) ids.push(id);
+  }
   if (!ids.every(safeId)) fail(12);
-  return ids;
+  return [...new Set(ids.map(upper))];
 }
 function parseState(text) {
   const out = { on: null, inverse: null, apps: [], hidden: [] };
@@ -48,8 +76,7 @@ function begin(io) {
   const before = io.state();
   if (before.inverse || (!before.on && before.hidden.length)) fail(13);
   const mask = io.probe();
-  if (mask & (mask - 1)) fail(12);
-  const ids = selectPad(io.inventory());
+  const ids = selectPad(io.inventory(), io.interfaces, mask);
   if (!mask && !(before.on && ids.some((id) => has(before.hidden, id)))) fail(2);
   const record = {
     ids: ids.filter((id) => !has(before.hidden, id)),
@@ -125,6 +152,10 @@ function windows(journal) {
     cli,
     state: () => parseState(cli('--cloak-state', '--inv-state', '--dev-list', '--app-list')),
     inventory: () => cli('--dev-all'),
+    interfaces: () =>
+      run(app, ['--interfaces'])
+        .split(/\r?\n/)
+        .map((line) => line.split('\t')),
     probe: (allowed = false) => {
       const result = run(allowed ? app : probeExe, ['--probe']);
       if (!/^(?:\d|1[0-5])$/.test(result)) fail(11);
