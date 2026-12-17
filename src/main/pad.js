@@ -46,11 +46,7 @@ function failure(code) {
       'Création de la Xbox virtuelle impossible',
       'Ferme les autres logiciels de manette virtuelle, puis réessaie.',
     ],
-    5: [
-      'verify',
-      'Sortie Xbox non vérifiée',
-      'Débranche les autres manettes et réessaie avant de lancer ton jeu.',
-    ],
+    5: ['verify', 'Connexion Xbox virtuelle perdue', 'Ferme le jeu puis clique sur Réessayer.'],
     6: [
       'multiple',
       'Plusieurs manettes XInput détectées',
@@ -93,6 +89,17 @@ function failure(code) {
       'Vérifie la restauration dans HidHide',
       'Dans Devices, décoche ta manette si elle reste masquée. Ferme le client HidHide et relance Myrix.',
     ],
+    16: [
+      'missingOutput',
+      'Windows ne répond pas sur la nouvelle Xbox',
+      'Ferme le jeu puis clique sur Réessayer.',
+    ],
+    17: [
+      'extraOutput',
+      'Plusieurs nouvelles manettes détectées',
+      'Ferme les autres logiciels de manette puis réessaie.',
+    ],
+    18: ['echo', 'Les axes virtuels ne répondent plus', 'Reconnecte le récepteur puis clique sur Réessayer.'],
     9: ['timeout', 'Le module manette ne répond pas', 'Reconnecte la manette puis relance Myrix.'],
   }[code] || ['module', 'Module manette indisponible (' + code + ')', 'Vérifie ton installation de Myrix.'];
   return { active: false, reason, error, hint };

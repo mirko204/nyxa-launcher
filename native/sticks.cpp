@@ -14,6 +14,7 @@
 #include <cstring>
 #include <string>
 #include <set>
+#include "verify-pad.h"
 struct Settings {int bits=0,zone=0;double exponent=1;};
 static double norm(SHORT a){ return a/(a<0?32768.:32767.); }
 static SHORT axis(double a,int bits){
@@ -130,6 +131,7 @@ int main(int argc,char** argv){
         return 0;
     }
     if(argc==2 && !strcmp(argv[1],"--test")){
+        if(!verifyPadTests())return 1;
         if(selectSource(0,0)!=-2||selectSource(4,0)!=2||selectSource(5,0)!=-6||
            selectSource(5,5)!=-6||selectSource(5,4)!=2||selectSource(15,1)!=-8)return 1;
         for(int bits=8;bits<=12;bits++){
@@ -150,15 +152,30 @@ int main(int argc,char** argv){
     phase("driver");
     auto client=vigem_alloc();
     if(!client||!VIGEM_SUCCESS(vigem_connect(client)))return 3;
+    const unsigned before=connectedSlots();
     auto target=vigem_target_x360_alloc();
     if(!target||!VIGEM_SUCCESS(vigem_target_add(client,target)))return 4;
     phase("verify");
-    ULONG slot=4;
-    for(int i=0;i<60;i++){
-        if(VIGEM_SUCCESS(vigem_target_x360_get_user_index(client,target,&slot))&&slot<4&&slot!=physical&&XInputGetState(slot,&state)==ERROR_SUCCESS)break;
-        slot=4;Sleep(50);
+    // A driver's user index may differ from the XInput slot visible to this process.
+    const int verified=verifyPad(before,physical,[&](int marker){
+        XUSB_REPORT probe{};
+        probe.sThumbLX=SHORT(marker);
+        probe.sThumbRY=SHORT(-marker);
+        return VIGEM_SUCCESS(vigem_target_x360_update(client,target,probe));
+    },[](int index,int marker){
+        XINPUT_STATE actual{};
+        if(XInputGetState(index,&actual)!=ERROR_SUCCESS)return -1;
+        const auto& g=actual.Gamepad;
+        return int(g.sThumbLX==marker && g.sThumbRY==-marker && !g.sThumbLY && !g.sThumbRX &&
+                   !g.wButtons && !g.bLeftTrigger && !g.bRightTrigger);
+    },[](){Sleep(25);});
+    if(verified<0){
+        vigem_target_remove(client,target);
+        vigem_target_free(target);
+        vigem_disconnect(client);vigem_free(client);
+        return -verified;
     }
-    if(slot>=4)return 5;
+    const DWORD slot=DWORD(verified);
     bool vib=VIGEM_SUCCESS(vigem_target_x360_register_notification(client,target,rumble,nullptr));
     Settings l,r;
     std::string input;
@@ -177,17 +194,12 @@ int main(int argc,char** argv){
             if(XInputGetState(slot,&actual)!=ERROR_SUCCESS){result=5;break;}
             const auto& a=actual.Gamepad;
             bool heartbeat=!last||GetTickCount()-last>=250;
-            if(heartbeat){
-                ULONG confirmed=4;
-                if(!VIGEM_SUCCESS(vigem_target_x360_get_user_index(client,target,&confirmed))||confirmed!=slot){result=5;break;}
-                last=GetTickCount();
-            }
             bool matches=a.sThumbLX==previous.sThumbLX&&a.sThumbLY==previous.sThumbLY&&
                          a.sThumbRX==previous.sThumbRX&&a.sThumbRY==previous.sThumbRY;
             if(matches&&(published!=sent||heartbeat||memcmp(&observed,&a,sizeof(a)))){
                 printf("%lu %lu %u %d %d %d %d\n",physical,slot,sent,a.sThumbLX,a.sThumbLY,a.sThumbRX,a.sThumbRY);
                 fflush(stdout);
-                observed=a;published=sent;
+                last=GetTickCount();observed=a;published=sent;
             }
         }
         if(XInputGetState(physical,&state)!=ERROR_SUCCESS){result=7;break;}
