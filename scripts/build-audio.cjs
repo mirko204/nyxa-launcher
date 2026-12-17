@@ -30,7 +30,7 @@ if (!fs.existsSync(where) && !process.env.GITHUB_ACTIONS) {
     'call "' +
     batch +
     '" && cl /nologo /std:c++17 /EHsc /O2 /MT /Foprocess-audio.obj /Fenative\\process-audio.exe native\\process-audio.cpp ole32.lib mmdevapi.lib && cl /nologo /std:c++17 /EHsc /O2 /MT /I.pad-build/package/include /Fo.pad-build\\sticks.obj /Fenative\\sticks.exe native\\sticks.cpp .pad-build\\package\\native\\x64\\ViGEmClient.lib xinput.lib winmm.lib && native\\sticks.exe --test' +
-    ' && cl /nologo /std:c++17 /EHsc /O2 /MT /Fo.pad-build\\epic-library.obj /Fenative\\epic-library.exe native\\epic-library.cpp windowsapp.lib user32.lib gdi32.lib';
+    ' && cl /nologo /std:c++20 /EHsc /O2 /MT /Fo.pad-build\\epic-library.obj /Fenative\\epic-library.exe native\\epic-library.cpp windowsapp.lib user32.lib gdi32.lib';
   execFileSync(process.env.ComSpec, ['/d', '/s', '/c', '"' + command + '"'], {
     windowsVerbatimArguments: true,
     cwd: path.join(__dirname, '..'),
