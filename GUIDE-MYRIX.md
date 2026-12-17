@@ -1,6 +1,14 @@
-# Myrix 0.8.0 • Windows x64
+# Myrix 0.8.1 • Windows x64
 
 Cette édition personnelle regroupe les jeux et les commandes du PC. Elle ne modifie pas le shell de Windows. Le centre de contrôle est en français. Les anciennes pages conservent leur choix français / anglais.
+
+## Comptes connectés
+
+Dans Paramètres → Comptes connectés, Steam utilise le profil local et Spotify conserve sa connexion habituelle. Les sessions Riot sont chronométrées sur ce PC. Myrix ne récupère pas l’historique complet du compte Riot.
+
+Pour Epic Games, ouvre la bibliothèque Epic en vue liste. Laisse la fenêtre ouverte et la colonne Temps de jeu visible. Dans Myrix, clique sur Lire Epic. Windows lit le texte de la fenêtre Epic localement. Vérifie le total avant de cliquer sur Importer. Cela remplace une éventuelle correction manuelle pour ce jeu. Les images ne sont ni enregistrées ni envoyées. Si les titres, la langue ou les durées ne sont pas reconnus, utilise Corriger dans le profil du jeu.
+
+La lecture automatique est facultative. Toutes les minutes, quand Epic est au premier plan et qu’aucune partie n’est en cours, elle tente de relire les jeux visibles déjà validés. Les baisses et les hausses incohérentes sont ignorées. Désactive-la avant de changer de compte Epic, car la lecture de la liste ne permet pas de reconnaître le joueur.
 
 ## Bibliothèque et raccourcis
 

@@ -237,6 +237,7 @@ function publicGame(g) {
     name: o.name || g.name,
     sizeBytes: g.sizeBytes,
     steamAppId: g.steamAppId || g.artAppId || null,
+    steamProfile: g.steamProfile || null,
     ...clock.snapshot(g, data, ownMs),
     lastPlayed: Math.max(g.lastPlayed || 0, lastOwn),
     favorite: !!o.favorite,
@@ -256,6 +257,7 @@ async function autoRescan() {
   if (Date.now() - lastAutoScan < 30000) return;
   lastAutoScan = Date.now();
   const before = new Map(games.map((g) => [g.id, g.name]));
+  const times = JSON.stringify(data.clocks);
   try {
     await scanGames();
   } catch {
@@ -264,7 +266,7 @@ async function autoRescan() {
   const after = new Set(games.map((g) => g.id));
   const added = games.filter((g) => !before.has(g.id));
   const removed = [...before].filter(([id]) => !after.has(id));
-  if (!added.length && !removed.length) return;
+  if (!added.length && !removed.length && times === JSON.stringify(data.clocks)) return;
   for (const g of added) notify('Nouveau jeu', `${g.name} a été ajouté à ta bibliothèque`);
   for (const [, name] of removed) notify('Jeu retiré', `${name} n'est plus installé`);
   send('games:updated', gameList());
@@ -641,6 +643,18 @@ function ipc() {
     captureDefaults: captures.defaultFolders(),
   }));
 
+  const accounts = require('./accounts').create({
+    data, games: () => games,
+    exe: path.join(app.isPackaged ? process.resourcesPath : ROOT, 'native', 'epic-library.exe'),
+    busy: () => quitting || !!tracker?.runningIds().length,
+    save: store.save,
+    changed: () => send('games:updated', gameList()),
+  });
+  h('accounts:epic', (action,id) => {
+    if (!['info','toggle','read','apply'].includes(action)) throw Error('Action inconnue');
+    return accounts(action,id);
+  });
+  setInterval(() => { if (data.epicAuto && !quitting) void accounts('auto'); }, 60000).unref();
   h('apps:list', windowsApps.list);
   h('apps:launch', windowsApps.open);
   h('games:time', (id,minutes) => {

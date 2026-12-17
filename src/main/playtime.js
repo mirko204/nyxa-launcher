@@ -11,7 +11,7 @@ function snapshot(game, data, ownMs) {
   const playMs = base.total + elapsed;
   return {
     playMs,
-    timeSource: (manual ? 'Manuel' : 'Steam') + (elapsed ? ' + Myrix' : ''),
+    timeSource: (manual ? 'Manuel' : base.source || 'Steam') + (elapsed ? ' + Myrix' : ''),
     manualTime: !!manual,
   };
 }

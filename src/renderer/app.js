@@ -636,6 +636,7 @@ function openCapture(c) {
 
 const TABS = [
   ['activity', 'activity', 'tab.activity'],
+  ['accounts', 'user', 'tab.accounts'],
   ['performance', 'zap', 'tab.performance'],
   ['captures', 'record', 'tab.captures'],
   ['appearance', 'palette', 'tab.appearance'],
@@ -659,6 +660,7 @@ function renderSettings() {
   const [, , titleKey] = TABS.find((x) => x[0] === tab);
   const body = {
     activity: activityHtml,
+    accounts: accountsHtml,
     performance: performanceHtml,
     captures: captureSettingsHtml,
     appearance: appearanceHtml,
@@ -682,6 +684,7 @@ function renderSettings() {
       for (const r of $$('.setting', el))
         r.style.display = r.textContent.toLowerCase().includes(filter.value.toLowerCase()) ? '' : 'none';
     };
+  if (tab === 'accounts') mountAccounts();
   if (tab === 'performance') startPerf();
   else stopPerf();
 }

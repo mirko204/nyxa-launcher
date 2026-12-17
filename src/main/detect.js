@@ -106,6 +106,8 @@ function readSteamPlaytime(steamPath,active) {
   users=users.filter(x=>x.mtime && /^\d+$/.test(x.u) && (!selected || Number(x.u)===selected));
   users.sort((a, b) => b.mtime - a.mtime);
   result.account=String(selected || users[0]?.u || '');
+  const accountEntry=Object.entries(login||{}).find(([id])=>/^\d{17}$/.test(id)&&String(BigInt(id)&0xffffffffn)===result.account);
+  result.profile=String(getCI(accountEntry?.[1],'PersonaName')||'').slice(0,80);
   for (const { f } of users.slice(0, 1)) {
     const text = readText(f);
     if (!text) continue;
@@ -209,6 +211,7 @@ async function detectSteam() {
         sizeBytes: Number(getCI(st, 'SizeOnDisk') || 0),
         importedMinutes: pt.minutes || 0,
         timeAccount: playtime.account,
+        steamProfile: playtime.profile,
         lastPlayed: pt.lastPlayed || 0,
         launch: { type: 'url', url: `steam://rungameid/${appid}` },
         art: {
