@@ -20,6 +20,8 @@ const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 
 const store = require('./store');
+const clock = require('./playtime');
+const windowsApps = require('./windows-apps').createApps(() => games);
 const { detectAll } = require('./detect');
 const { Tracker } = require('./tracker');
 const captures = require('./captures');
@@ -235,8 +237,7 @@ function publicGame(g) {
     name: o.name || g.name,
     sizeBytes: g.sizeBytes,
     steamAppId: g.steamAppId || g.artAppId || null,
-    // Steam compte déjà le temps de jeu : on prend le plus grand des deux pour ne pas compter deux fois
-    playMs: Math.max(ownMs, (g.importedMinutes || 0) * 60000),
+    ...clock.snapshot(g, data, ownMs),
     lastPlayed: Math.max(g.lastPlayed || 0, lastOwn),
     favorite: !!o.favorite,
     pc: profile(o.pc),
@@ -273,6 +274,8 @@ async function scanGames() {
   games = await detectAll(data.customGames);
   // Mode démo pour tester l'interface sans Windows : MYRIX_DEMO=chemin/vers/demo.js
   if (!app.isPackaged && process.env.MYRIX_DEMO) games = require(process.env.MYRIX_DEMO)(data);
+  for (const g of games) clock.syncClock(g, data, clock.localTime(data,g.id));
+  store.save();
   detectedArt = Object.fromEntries(games.map((g) => [g.id, g.art || {}]));
   applyResolvedArt();
   enrichArt(); // en arrière-plan
@@ -638,6 +641,14 @@ function ipc() {
     captureDefaults: captures.defaultFolders(),
   }));
 
+  h('apps:list', windowsApps.list);
+  h('apps:launch', windowsApps.open);
+  h('games:time', (id,minutes) => {
+    if (!games.some(g=>g.id===id)) throw Error('Jeu inconnu');
+    clock.setTime(data,id,minutes);
+    store.save();
+    return gameList();
+  });
   h('games:scan', scanGames);
   h('games:launch', async (id) => {
     const name = games.find((g) => g.id === id)?.name || '';
@@ -712,6 +723,13 @@ function ipc() {
 
   h('settings:set', (patch) => {
     const prev = { ...data.settings };
+    if ('overlayKey' in patch && patch.overlayKey !== prev.overlayKey) {
+      // Reserve the new combination before releasing the working shortcut.
+      const key = patch.overlayKey;
+      if (typeof key !== 'string' || !key || key.length > 64 ||
+          !globalShortcut.register(key, () => pc.overlay())) throw Error('Raccourci indisponible');
+      globalShortcut.unregister(key);
+    }
     Object.assign(data.settings, patch);
     if (patch.stickProfiles || 'stickAuto' in patch) pc.syncPad();
     if ((prev.eqSystem || data.settings.eqSystem) && ['eq', 'eqCustom', 'eqSystem','eqEnabled'].some((k) => k in patch)) {

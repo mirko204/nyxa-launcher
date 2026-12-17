@@ -1,6 +1,14 @@
-# Myrix 0.7.8 • Windows x64
+# Myrix 0.8.0 • Windows x64
 
 Cette édition personnelle regroupe les jeux et les commandes du PC. Elle ne modifie pas le shell de Windows. Le centre de contrôle est en français. Les anciennes pages conservent leur choix français / anglais.
+
+## Bibliothèque et raccourcis
+
+Dans Bibliothèque → Applications, retrouve les applications du menu Démarrer. Actualiser relit la liste et les icônes Windows. Myrix ne compte pas ces applications comme des sessions de jeu.
+
+Le temps Steam provient du compte actif ou du dernier compte identifié localement. Un clic droit sur un jeu → Profil et collection → Corriger permet de saisir le total actuel en heures et minutes, y compris pour Epic. Myrix ajoute les sessions suivantes. Revenir au suivi automatique rétablit le calcul sans effacer les sessions. Les heures saisies ne créent aucune session fictive dans les graphiques par jour.
+
+Pour changer le raccourci de l’overlay, ouvre Mon PC → Préférences et clique sur la combinaison affichée. Appuie sur les touches souhaitées ou sur Échap pour annuler.
 
 ## Mises à jour de la version installée
 

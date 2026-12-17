@@ -689,8 +689,7 @@ function content(tab) {
         ) +
         card(
           'Commandes',
-          note('Raccourcis globaux modifiables dans Réglages › Captures.') +
-            row('Overlay en jeu · ' + s.overlayKey, btn('overlay', 'Ouvrir', 'grid')) +
+          row('Overlay en jeu', flex(btn('changeOverlay', s.overlayKey, 'keyboard'),btn('overlay', 'Ouvrir', 'grid'))) +
             row('Replay', esc(s.replayKey)) +
             row('Plein écran', 'F11') +
             btn('reset', 'Rétablir les réglages visuels') +
@@ -701,7 +700,12 @@ function content(tab) {
       const p = g.pc || {};
       return card(
         g.name,
-        row('Collection', field('collection', g.collection)) +
+        row('Temps de jeu · ' + (g.timeSource || 'Myrix'), flex('<b id="game-duration">'+esc(fmtDur(g.playMs))+'</b>', btn('setTime', 'Corriger', 'clock'))) +
+          '<div id="time-form" hidden>' +
+          row('Total actuel',flex(field('game-hours', Math.floor(g.playMs/3600000),'number'),'h',field('game-minutes', Math.floor(g.playMs/60000)%60,'number'),'min')) +
+          note('Recopie le total affiché par ta plateforme. Myrix ajoutera seulement les prochaines sessions.') +
+          flex(btn('applyTime','Valider','check',true),btn('resetTime','Revenir au suivi automatique','refresh'))+'</div>'+
+          row('Collection', field('collection', g.collection)) +
           row('Volume système (%)', field('volume', p.volume ?? '', 'number')) +
           ['Discord', 'Spotify', 'chrome']
             .map((name) =>
@@ -816,6 +820,15 @@ hub.addEventListener(
         return openHub(v);
       case 'exit':
         return closeHub();
+      case 'changeOverlay': {
+        closeHub();
+        S.settingsTab = 'system';
+        go('settings');
+        const button = $('#page-settings [data-key="overlayKey"]');
+        button.scrollIntoView({block:'center'});
+        button.click();
+        return;
+      }
       case 'settings':
       case 'activity':
         closeHub();
@@ -942,6 +955,24 @@ hub.addEventListener(
           reduceMotion: false,
         });
         return redraw();
+      case 'setTime':
+        $('#time-form').hidden = !$('#time-form').hidden;
+        return;
+      case 'resetTime':
+      case 'applyTime': {
+        const h = $('#game-hours').value, m = $('#game-minutes').value;
+        if(k==='applyTime' && (!/^\d+$/.test(h)||!/^\d+$/.test(m)||+m>59||+h*60 + (+m)>60000000))
+          return flash('Entre des heures entières et de 0 à 59 minutes.');
+        await setGames(await api['games:time'](g.id,k==='resetTime'?null:+h*60 + (+m)));
+        ui.game=gameById(g.id);
+        $('#time-form').hidden=true;
+        const rowTime=$('#time-form').previousElementSibling;
+        rowTime.firstElementChild.textContent='Temps de jeu · '+ui.game.timeSource;
+        $('#game-duration').textContent=fmtDur(ui.game.playMs);
+        $('#game-hours').value=Math.floor(ui.game.playMs/3600000);
+        $('#game-minutes').value=Math.floor(ui.game.playMs/60000)%60;
+        return flash('Temps de jeu actualisé');
+      }
       case 'saveprofile': {
         const apps = ['Discord', 'Spotify', 'chrome']
           .filter((name) => $('#vol' + name).value !== '')
@@ -1143,6 +1174,7 @@ document.addEventListener(
 document.addEventListener(
   'keydown',
   (e) => {
+    if (listeningKey && !hub.open) return;
     if (hub.open) {
       if (e.key === 'Escape') {
         e.preventDefault();

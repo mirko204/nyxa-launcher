@@ -6,6 +6,9 @@ const invoke =
     ipcRenderer.invoke(ch, ...args);
 const channels = [
   'state:get',
+  'apps:list',
+  'apps:launch',
+  'games:time',
   'games:scan',
   'games:launch',
   'games:override',

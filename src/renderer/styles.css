@@ -1839,3 +1839,25 @@ img.art-bg.ok {
   color: #120b1f;
 }
 
+
+.win-apps {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(210px,1fr));
+  gap:12px;
+  margin-top:16px;
+}
+.win-apps button {
+  display:flex;
+  align-items:center;
+  gap:14px;
+  text-align:left;
+  min-width:0;
+  padding:18px;
+  border-radius:15px;
+  background:rgba(15,12,25,.58);
+  border:1px solid #ffffff1a;
+}
+.win-apps button:hover,.win-apps button:focus-visible { background:#ffffff22; border-color:#ffffff75 }
+.win-apps img { width:32px; height:32px; object-fit:contain }
+.win-apps span { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.win-apps button > :last-child { opacity:.55 }

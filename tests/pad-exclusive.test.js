@@ -162,3 +162,32 @@ test('8BitDo adds only confirmed game collections under the exact receiver', () 
   );
   assert.deepEqual(ids, [main.deviceInstancePath, extra]);
 });
+test('one XInput, three DirectInput entries: hide readable siblings only on this dongle', () => {
+  const base = 'USB\\VID_2DC8&PID_3100\\ABC';
+  const h = 'HID\\VID_2DC8&PID_3100&IG_00\\FIRST';
+  const extra = h.replace('IG_00', 'MI_02');
+  const other = h.replace('FIRST', 'OTHER');
+  const keyboard = h.replace('FIRST', 'KEYS');
+  const row = {
+    ...pad,
+    deviceInstancePath: h,
+    baseContainerDeviceInstancePath: base,
+    xusbDeviceInstancePath: '',
+  };
+  const { io, state } = mock();
+  io.inventory = () =>
+    devices(row, { ...row, usage: 'Keyboard', gamingDevice: false, deviceInstancePath: keyboard });
+  io.interfaces = () => [
+    [extra, base, 'hid'],
+    [other, base + '2', 'hid'],
+    [keyboard, base, 'hid'],
+  ];
+  io.direct = () => (state.on ? [] : [h, extra, other, keyboard]);
+  begin(io);
+  assert.deepEqual(state.hidden, [h, extra]);
+  restore(io, io.record);
+  io.direct = () => [extra];
+  assert.throws(() => begin(io), { statusCode: 14 });
+  restore(io, io.record);
+  assert.deepEqual(state.hidden, []);
+});

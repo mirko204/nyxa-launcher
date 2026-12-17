@@ -7,6 +7,7 @@
 #include <dinput.h>
 #pragma comment(lib,"dinput8.lib")
 #pragma comment(lib,"dxguid.lib")
+#pragma comment(lib,"user32.lib")
 #include <setupapi.h>
 #include <cfgmgr32.h>
 #pragma comment(lib,"setupapi.lib")
@@ -102,19 +103,57 @@ static unsigned connectedSlots(ReadPad readPad=XInputGetState){
     return mask;
 }
 // Run in pad-check.exe, outside the HidHide exception for the physical reader.
-static BOOL CALLBACK countPad(const DIDEVICEINSTANCEW*,void* count){
-    ++*static_cast<unsigned*>(count);
+struct GameDevices {
+    IDirectInput8W* api;
+    unsigned count;
+    bool list;
+    std::set<std::wstring> paths;
+};
+static BOOL CALLBACK countPad(const DIDEVICEINSTANCEW* item,void* context){
+    auto& devices=*static_cast<GameDevices*>(context);
+    IDirectInputDevice8W* pad=nullptr;
+    HRESULT result=devices.api->CreateDevice(item->guidInstance,&pad,nullptr);
+    // EnumDevices may still list a removed or cloaked HID. An unknown
+    // error is not proof of isolation, so keep counting ambiguous entries.
+    if(result==DIERR_DEVICENOTREG || result==E_ACCESSDENIED || result==DIERR_NOTFOUND)return DIENUM_CONTINUE;
+    if(SUCCEEDED(result)){
+        DIPROPGUIDANDPATH prop{};
+        prop.diph.dwSize=sizeof(prop);
+        prop.diph.dwHeaderSize=sizeof(prop.diph);
+        prop.diph.dwHow=DIPH_DEVICE;
+        HRESULT got=pad->GetProperty(DIPROP_GUIDANDPATH,&prop.diph);
+        pad->Release();
+        if(SUCCEEDED(got) && prop.wszPath[0] && !_wcsnicmp(prop.wszPath,L"\\\\?\\HID#",8)){
+            HANDLE h=CreateFileW(prop.wszPath,GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,
+                                 nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+            if(h==INVALID_HANDLE_VALUE){
+                DWORD error=GetLastError();
+                if(error==ERROR_ACCESS_DENIED || error==ERROR_FILE_NOT_FOUND || error==ERROR_DEVICE_NOT_CONNECTED)
+                    return DIENUM_CONTINUE;
+            }else CloseHandle(h);
+            std::wstring id=prop.wszPath+4;
+            auto cut=id.find(L"#{");
+            if(cut!=std::wstring::npos){
+                id.resize(cut);
+                std::replace(id.begin(),id.end(),L'#',L'\\');
+                CharUpperBuffW(id.data(),DWORD(id.size()));
+                if(!devices.paths.insert(id).second)return DIENUM_CONTINUE;
+                if(devices.list)printf("%ls\n",id.c_str());
+            }
+        }
+    }
+    ++devices.count;
     return DIENUM_CONTINUE;
 }
-static int visible(){
-    IDirectInput8W* api=nullptr;
+static int visible(bool list=false){
+    GameDevices devices{};
+    devices.list=list;
     if(FAILED(DirectInput8Create(GetModuleHandleW(nullptr),DIRECTINPUT_VERSION,IID_IDirectInput8W,
-                                reinterpret_cast<void**>(&api),nullptr)))return 11;
-    unsigned count=0;
-    HRESULT result=api->EnumDevices(DI8DEVCLASS_GAMECTRL,countPad,&count,DIEDFL_ATTACHEDONLY);
-    api->Release();
+                                reinterpret_cast<void**>(&devices.api),nullptr)))return 11;
+    HRESULT result=devices.api->EnumDevices(DI8DEVCLASS_GAMECTRL,countPad,&devices,DIEDFL_ATTACHEDONLY);
+    devices.api->Release();
     if(FAILED(result))return 11;
-    printf("%u %u\n",connectedSlots(),count);
+    if(!list)printf("%u %u\n",connectedSlots(),devices.count);
     return 0;
 }
 // Look for Windows game usages on individual HID collections. Never select
@@ -139,7 +178,8 @@ static int collections(){
     info.cbSize=sizeof(info);
     for(DWORD i=0;SetupDiEnumDeviceInfo(devices,i,&info);++i){
         char id[MAX_DEVICE_ID_LEN]={};
-        if(!gameCollection(devices,&info)||CM_Get_Device_IDA(info.DevInst,id,sizeof(id),0)!=CR_SUCCESS)continue;
+        const bool game=gameCollection(devices,&info);
+        if(CM_Get_Device_IDA(info.DevInst,id,sizeof(id),0)!=CR_SUCCESS)continue;
         DEVINST node=info.DevInst;
         for(int depth=0;depth<6;++depth){
             DEVINST up;
@@ -147,7 +187,7 @@ static int collections(){
             if(CM_Get_Parent(&up,node,0)!=CR_SUCCESS||CM_Get_Device_IDA(up,parent,sizeof(parent),0)!=CR_SUCCESS)break;
             node=up;
             if(_strnicmp(parent,"USB\\VID_",8))continue;
-            printf("%s\t%s\tgame\n",id,parent);
+            printf("%s\t%s\t%s\n",id,parent,game?"game":"hid");
             if(!strstr(parent,"&MI_"))break;
         }
     }
@@ -173,6 +213,7 @@ static int interfaces(){
     return 0;
 }
 int main(int argc,char** argv){
+    if(argc==2 && !strcmp(argv[1],"--direct"))return visible(true);
     if(argc==2 && !strcmp(argv[1],"--visible"))return visible();
     if(argc==2 && !strcmp(argv[1],"--interfaces")){
         int result=interfaces();

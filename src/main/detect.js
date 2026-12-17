@@ -84,7 +84,7 @@ async function findSteamPath() {
 }
 
 // Temps de jeu et dernière partie enregistrés par Steam pour le compte le plus récent
-function readSteamPlaytime(steamPath) {
+function readSteamPlaytime(steamPath,active) {
   const result = {};
   const userdata = path.join(steamPath, 'userdata');
   let users = [];
@@ -95,12 +95,17 @@ function readSteamPlaytime(steamPath) {
       try {
         mtime = fs.statSync(f).mtimeMs;
       } catch {}
-      return { f, mtime };
+      return { f, mtime, u };
     });
   } catch {
     return result;
   }
+  const login = getCI(parseVdf(readText(path.join(steamPath,'config','loginusers.vdf')) || ''),'users');
+  const recent = Object.entries(login||{}).find(([id,user])=>/^\d{17}$/.test(id)&&getCI(user,'MostRecent')==='1');
+  const selected = Number(active) || (recent && Number(BigInt(recent[0]) & 0xffffffffn));
+  users=users.filter(x=>x.mtime && /^\d+$/.test(x.u) && (!selected || Number(x.u)===selected));
   users.sort((a, b) => b.mtime - a.mtime);
+  result.account=String(selected || users[0]?.u || '');
   for (const { f } of users.slice(0, 1)) {
     const text = readText(f);
     if (!text) continue;
@@ -173,7 +178,7 @@ async function detectSteam() {
       if (p && typeof p === 'string') libs.add(norm(p));
     }
   }
-  const playtime = readSteamPlaytime(steamPath);
+  const playtime = readSteamPlaytime(steamPath, await regValue('HKCU\\Software\\Valve\\Steam\\ActiveProcess','ActiveUser'));
   const games = [];
   for (const lib of libs) {
     const appsDir = path.join(lib, 'steamapps');
@@ -203,6 +208,7 @@ async function detectSteam() {
         installDir: installdir ? path.join(appsDir, 'common', installdir) : null,
         sizeBytes: Number(getCI(st, 'SizeOnDisk') || 0),
         importedMinutes: pt.minutes || 0,
+        timeAccount: playtime.account,
         lastPlayed: pt.lastPlayed || 0,
         launch: { type: 'url', url: `steam://rungameid/${appid}` },
         art: {
@@ -527,4 +533,4 @@ async function detectAll(customGames = []) {
   });
 }
 
-module.exports = { detectAll };
+module.exports = { detectAll, readSteamPlaytime };

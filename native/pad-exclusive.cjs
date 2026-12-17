@@ -10,7 +10,7 @@ const fail = (code) => {
 const has = (list, name) => list.some((v) => v.toUpperCase() === name.toUpperCase());
 const safeId = (id) =>
   typeof id === 'string' && /^(HID|USB|XUSB)\\[A-Z0-9_&.{}-]+\\[A-Z0-9_&.{}-]+$/i.test(id);
-function selectPad(json, interfaces = () => [], mask = 0) {
+function selectPad(json, interfaces = () => [], mask = 0, direct = () => []) {
   const upper = (v) => String(v || '').toUpperCase();
   const all = JSON.parse(json)
     .flatMap((group) =>
@@ -44,8 +44,18 @@ function selectPad(json, interfaces = () => [], mask = 0) {
   const ids = pads.map((d) => d.deviceInstancePath);
   // On composite receivers never cloak the entire parent or accessory interfaces.
   const nodes = branded ? interfaces() : [];
+  const readable = branded ? direct() : [];
+  const accessory = all
+    .filter((d) => /keyboard|mouse|clavier|souris/i.test(d.usage))
+    .map((d) => upper(d.deviceInstancePath));
   for (const [id, parent, kind] of nodes) {
-    if (kind === 'game' && upper(parent) === base && /^HID\\VID_/i.test(id)) ids.push(id);
+    if (
+      (kind === 'game' || (kind === 'hid' && has(readable, id))) &&
+      !accessory.includes(upper(id)) &&
+      upper(parent) === base &&
+      /^HID\\VID_/i.test(id)
+    )
+      ids.push(id);
   }
   const children = branded
     ? nodes
@@ -80,7 +90,8 @@ function begin(io) {
   const before = io.state();
   if (before.inverse || (!before.on && before.hidden.length)) fail(13);
   const mask = io.probe();
-  const ids = selectPad(io.inventory(), io.interfaces, mask);
+  const ids = selectPad(io.inventory(), io.interfaces, mask, io.direct);
+  io.physicalIds = ids;
   if (!mask && !(before.on && ids.some((id) => has(before.hidden, id)))) fail(2);
   const record = {
     ids: ids.filter((id) => !has(before.hidden, id)),
@@ -97,7 +108,10 @@ function begin(io) {
   const after = io.state();
   if (!after.on || after.inverse || !has(after.apps, io.app) || !ids.every((id) => has(after.hidden, id)))
     fail(11);
-  if (io.probe() !== 0) fail(14);
+  if (!isolated(io)) fail(14);
+}
+function isolated(io) {
+  return io.probe() === 0 && !(io.direct?.() || []).some((id) => has(io.physicalIds, id));
 }
 function restore(io, record) {
   if (!record) return;
@@ -160,6 +174,7 @@ function windows(journal) {
       run(app, ['--interfaces'])
         .split(/\r?\n/)
         .map((line) => line.split('\t')),
+    direct: () => run(probeExe, ['--direct']).split(/\r?\n/).filter(safeId),
     probe: (allowed = false) => {
       const result = run(allowed ? app : probeExe, ['--probe']);
       if (!/^(?:\d|1[0-5])$/.test(result)) fail(11);
@@ -201,7 +216,8 @@ async function session(io, cancel, send, onStop, connect) {
           try {
             const slot = Number(line.split(' ')[1]);
             // Compare the actual XInput slot, not only the number of devices.
-            if (slot > 3 || io.probe() !== 1 << slot) fail(14);
+            if (slot > 3 || io.probe() !== 1 << slot || io.direct().some((id) => has(io.physicalIds, id)))
+              fail(14);
             verified = true;
             send('exclusive');
           } catch {
@@ -339,7 +355,7 @@ async function run() {
       let ready = false;
       while (!stopped && Date.now() < until) {
         await wait(750);
-        if (io.probe() === 0 && io.probe(true) !== 0) {
+        if (isolated(io) && io.probe(true) !== 0) {
           ready = true;
           break;
         }

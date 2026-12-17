@@ -38,7 +38,7 @@ function fmtDur(ms, short = false) {
   if (m < 60) return `${m} min`;
   const h = Math.floor(m / 60);
   const r = m % 60;
-  if (short || h >= 100) return `${h.toLocaleString(S.settings.language)} h`;
+  if (short || !r) return `${h.toLocaleString(S.settings.language)} h`;
   return `${h} h ${String(r).padStart(2, '0')}`;
 }
 function fmtSize(b) {
@@ -290,6 +290,7 @@ function setMaxIcon(max) {
 }
 
 function go(page) {
+  listeningKey = null;
   if (page !== S.page) S.prevPage = S.page;
   S.page = page;
   closeLayer();
@@ -317,7 +318,7 @@ function heroHTML(g) {
   return `
       ${logo}
       <div class="hero-meta">
-        <span>${icon('clock', 14)} ${g.playMs ? fmtDur(g.playMs) : t('meta.notPlayed')}</span>
+        <span title="${esc(g.timeSource || 'Myrix')}">${icon('clock', 14)} ${g.playMs ? fmtDur(g.playMs) : t('meta.notPlayed')}</span>
         <i class="sep"></i>
         <span>${icon('calendar', 14)} ${fmtWhen(g.lastPlayed)}</span>
         ${size ? `<i class="sep"></i><span>${icon('drive', 14)} ${size}</span>` : ''}
@@ -444,8 +445,41 @@ function selectGame(id) {
 
 /* ---------------- Bibliothèque ---------------- */
 
+function libraryTabs(){
+ const en=S.settings.language==='en';
+ return `<div class="seg lib-modes"><button data-mode="games" class="${S.appsMode?'':'on'}">${en?'Games':'Jeux'}</button><button data-mode="apps" class="${S.appsMode?'on':''}">Applications</button></div>`;
+}
+async function loadWindowsApps(refresh=false){
+ if(S.loadingApps)return;
+ S.loadingApps=true;
+ S.appError=false;
+ try{S.windowsApps=await api['apps:list'](refresh);}
+ catch{S.appError=true;}
+ finally{S.loadingApps=false;}
+ if(S.page==='library'&&S.appsMode)renderLibrary();
+}
+function renderWindowsApps(el){
+ const en=S.settings.language==='en';
+ const list=S.windowsApps||[];
+ if(!S.windowsApps&&!S.appError&&!S.loadingApps)loadWindowsApps();
+ el.innerHTML=`<div class="panel-page"><div class="panel">
+ <div class="panel-head"><h1>${t('lib.title')}</h1><span class="sub">Windows · ${list.length}</span>
+ <div class="right"><button class="btn btn-glass btn-sm" data-mode="refresh" ${S.loadingApps?'disabled':''}>${icon('refresh',14)} ${en?'Refresh':'Actualiser'}</button></div></div>
+ <div class="lib-tools">${libraryTabs()}<div class="search">${icon('search',16)}<input class="text-input" id="app-search" placeholder="${en?'Find an app':'Rechercher une application'}" value="${esc(S.appQuery||'')}"></div></div>
+ <div id="app-notice" class="sub" role="status"></div><div class="win-apps"></div></div></div>`;
+ const input=el.querySelector('#app-search');
+ const draw=()=>{
+   S.appQuery=input.value;
+   const rows=list.filter(a=>a.name.toLowerCase().includes(input.value.toLowerCase().trim()));
+   el.querySelector('#app-notice').textContent=S.loadingApps?(en?'Loading…':'Lecture du menu Démarrer…'):S.appError?(en?'Start menu unavailable':'Menu Démarrer indisponible. Clique sur Actualiser.'):rows.length?'':(en?'No results':'Aucune application trouvée');
+   el.querySelector('.win-apps').innerHTML=rows.map(a=>`<button data-win-app="${esc(a.id)}" title="${esc(a.name)}">${a.icon?`<img src="${esc(a.icon)}" alt="">`:icon('grid',28)}<span>${esc(a.name)}</span>${icon('play',14)}</button>`).join('');
+ };
+ input.oninput=draw;draw();
+}
+
 function renderLibrary() {
   const el = $('#page-library');
+  if(S.appsMode)return renderWindowsApps(el);
   const all = visibleGames();
   const plats = [...new Set(all.map((g) => g.platform))];
   const q = S.libSearch.toLowerCase();
@@ -466,7 +500,7 @@ function renderLibrary() {
       </div>
     </div>
     <div class="lib-tools">
-      <div class="seg">
+      ${libraryTabs()}<div class="seg">
         <button class="${S.libFilter === 'all' ? 'on' : ''}" data-lib-filter="all">${t('lib.all')}</button>
         ${plats.map((p) => `<button class="${S.libFilter === p ? 'on' : ''}" data-lib-filter="${p}">${esc(platName(p))}</button>`).join('')}
       </div>
@@ -485,7 +519,7 @@ function renderLibrary() {
             ${S.running.includes(g.id) ? `<span class="live">${t('home.live')}</span>` : ''}
             <span class="hover-play"><span>${icon('play', 20)}</span></span></button>
           <div class="meta"><div class="n">${esc(g.name)}</div>
-            <div class="p"><span>${esc(platName(g.platform))}</span>·<span>${g.playMs ? fmtDur(g.playMs, true) : t('meta.notPlayed')}</span></div></div>
+            <div class="p"><span>${esc(platName(g.platform))}</span>·<span>${g.playMs ? fmtDur(g.playMs) : t('meta.notPlayed')}</span></div></div>
         </div>`,
             )
             .join('')}</div>`
@@ -914,6 +948,7 @@ function appearanceHtml() {
 /* ----- Système ----- */
 
 function systemHtml() {
+  const s = S.settings;
   const hidden = S.games.filter((g) => g.hidden).length;
   return `<div class="group-title">${t('sys.language')}</div>
     ${settingRow(
@@ -924,6 +959,8 @@ function systemHtml() {
         ['en', 'English'],
       ]),
     )}
+    <div class="group-title">Overlay</div>
+    ${settingRow('Overlay en jeu', 'Clique puis appuie sur la combinaison souhaitée.', `<button class="keycap" data-key="overlayKey">${icon('keyboard',14)} ${esc(s.overlayKey)}</button>`)}
     <div class="group-title">${t('sys.library')}</div>
     ${settingRow(
       t('sys.sort'),
@@ -1164,6 +1201,15 @@ document.addEventListener('click', async (e) => {
     S.selectedId = d.libOpen;
     return go('home');
   }
+  if(d.mode){
+    S.appsMode=d.mode!=='games';
+    if(d.mode==='refresh')loadWindowsApps(true);
+    return renderLibrary();
+  }
+  if(d.winApp){
+    try{await api['apps:launch'](d.winApp);}catch{toast('Windows','Impossible de démarrer cette application.');}
+    return;
+  }
   if (d.libFilter) {
     S.libFilter = d.libFilter;
     return renderLibrary();
@@ -1359,17 +1405,19 @@ document.addEventListener('change', async (e) => {
 document.addEventListener('keydown', (e) => {
   if (listeningKey) {
     e.preventDefault();
+    if(e.repeat)return;
     if (e.key === 'Escape') {
       listeningKey = null;
       return renderSettings();
     }
     if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
     const parts = [];
+    if (e.metaKey) parts.push('Super');
     if (e.ctrlKey) parts.push('Ctrl');
     if (e.altKey) parts.push('Alt');
     if (e.shiftKey) parts.push('Shift');
     const k = e.key.length === 1 ? e.key.toUpperCase() : e.key;
-    parts.push(k === ' ' ? 'Space' : k);
+    parts.push(({ ' ': 'Space', '+':'Plus',ArrowUp:'Up',ArrowDown:'Down',ArrowRight:'Right',ArrowLeft:'Left' })[k]||k);
     const key = listeningKey;
     listeningKey = null;
     if (
@@ -1380,7 +1428,10 @@ document.addEventListener('keydown', (e) => {
       toast('Raccourci déjà utilisé', 'Choisis une autre combinaison.');
       return renderSettings();
     }
-    return setSetting({ [key]: parts.join('+') });
+    return setSetting({ [key]: parts.join('+') }).catch(()=>{
+      renderSettings();
+      toast('Raccourci indisponible','Ancien raccourci conservé.');
+    });
   }
   if (e.key === 'Escape') return closeLayer();
   if (
