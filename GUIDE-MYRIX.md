@@ -1,14 +1,14 @@
-# Myrix 0.8.1 • Windows x64
+# Myrix 0.8.2 • Windows x64
 
 Cette édition personnelle regroupe les jeux et les commandes du PC. Elle ne modifie pas le shell de Windows. Le centre de contrôle est en français. Les anciennes pages conservent leur choix français / anglais.
 
-## Comptes connectés
+## Synchronisation des heures Epic
 
-Dans Paramètres → Comptes connectés, Steam utilise le profil local et Spotify conserve sa connexion habituelle. Les sessions Riot sont chronométrées sur ce PC. Myrix ne récupère pas l’historique complet du compte Riot.
+Dans Bibliothèque → Jeux → Synchroniser Epic, sélectionne Ouvrir Epic. Connecte-toi sur www.epicgames.com dans ton navigateur. Colle uniquement la valeur temporaire authorizationCode dans Myrix. Ne partage jamais ce code. La session est chiffrée localement par Windows. Déconnecter sur ce PC supprime la session enregistrée et laisse les heures affichées.
 
-Pour Epic Games, ouvre la bibliothèque Epic en vue liste. Laisse la fenêtre ouverte et la colonne Temps de jeu visible. Dans Myrix, clique sur Lire Epic. Windows lit le texte de la fenêtre Epic localement. Vérifie le total avant de cliquer sur Importer. Cela remplace une éventuelle correction manuelle pour ce jeu. Les images ne sont ni enregistrées ni envoyées. Si les titres, la langue ou les durées ne sont pas reconnus, utilise Corriger dans le profil du jeu.
+Myrix récupère les totaux des jeux Epic installés par identifiant au démarrage, toutes les heures hors partie et une minute après chaque partie Epic. La lecture dépend d’un service Epic non garanti pour les logiciels tiers. Les corrections manuelles restent prioritaires. Pour utiliser le total Epic à leur place, sélectionne Profil et collection → Corriger → Revenir au suivi automatique.
 
-La lecture automatique est facultative. Toutes les minutes, quand Epic est au premier plan et qu’aucune partie n’est en cours, elle tente de relire les jeux visibles déjà validés. Les baisses et les hausses incohérentes sont ignorées. Désactive-la avant de changer de compte Epic, car la lecture de la liste ne permet pas de reconnaître le joueur.
+Le module indépendant epic-time est distribué sous GPL-3.0-or-later avec le code et la licence de Legendary (Heroic Games Launcher, révision 170964e75affc0c04be467ec2b12879376738ef5) dans resources/native/epic-time. Sa compilation nécessite Python 3.12 ou 3.13 sous Windows, avec pip, curl et un accès à GitHub et PyPI. Aucun autre launcher n’est nécessaire à l’utilisation.
 
 ## Bibliothèque et raccourcis
 

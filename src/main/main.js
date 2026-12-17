@@ -61,6 +61,7 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 const data = store.load();
+delete data.epicAuto;
 // Pseudo par défaut : le nom de la session Windows (ex. « Mirko »)
 if (!data.profile.name || data.profile.name === 'Joueur') {
   const u = os.userInfo().username || 'Joueur';
@@ -73,7 +74,7 @@ let tray = null;
 let quitting = false;
 let games = [];
 let tracker = null;
-let pc, video;
+let pc, video, epicTime;
 const { chooseArt, profile } = require('./core');
 
 /* ---------------- Fenêtre ---------------- */
@@ -237,7 +238,6 @@ function publicGame(g) {
     name: o.name || g.name,
     sizeBytes: g.sizeBytes,
     steamAppId: g.steamAppId || g.artAppId || null,
-    steamProfile: g.steamProfile || null,
     ...clock.snapshot(g, data, ownMs),
     lastPlayed: Math.max(g.lastPlayed || 0, lastOwn),
     favorite: !!o.favorite,
@@ -643,20 +643,16 @@ function ipc() {
     captureDefaults: captures.defaultFolders(),
   }));
 
-  const accounts = require('./accounts').create({
-    data, games: () => games,
-    exe: path.join(app.isPackaged ? process.resourcesPath : ROOT, 'native', 'epic-library.exe'),
-    busy: () => quitting || !!tracker?.runningIds().length,
-    save: store.save,
-    changed: () => send('games:updated', gameList()),
-  });
-  h('accounts:epic', (action,id) => {
-    if (!['info','toggle','read','apply'].includes(action)) throw Error('Action inconnue');
-    return accounts(action,id);
-  });
-  setInterval(() => { if (data.epicAuto && !quitting) void accounts('auto'); }, 60000).unref();
   h('apps:list', windowsApps.list);
   h('apps:launch', windowsApps.open);
+  epicTime = require('./epic-time').create({
+    file: path.join(app.getPath('userData'), 'epic-time.bin'),
+    exe: path.join(app.isPackaged ? process.resourcesPath : ROOT, 'native', 'epic-time', 'epic-time.exe'),
+    safeStorage: require('electron').safeStorage, shell, data, games: () => games,
+    running: () => tracker?.runningIds() || [], save: store.save,
+    changed: () => send('games:updated', gameList()),
+  });
+  h('epic:time', (action, value) => epicTime(action, value));
   h('games:time', (id,minutes) => {
     if (!games.some(g=>g.id===id)) throw Error('Jeu inconnu');
     clock.setTime(data,id,minutes);
@@ -888,6 +884,7 @@ app.whenReady().then(async () => {
     },
     onStop: (id, ms) => {
       pc.stop(id);
+      if (id.startsWith('epic:')) setTimeout(() => { if (!quitting) void epicTime('auto'); }, 60000).unref();
       send('pc:sessions', data.sessions);
       const g = games.find((x) => x.id === id);
       send('state:running', tracker.runningIds());
@@ -910,6 +907,8 @@ app.whenReady().then(async () => {
   }
   send('games:updated', gameList());
   tracker.start(data.settings.pollSeconds);
+  void epicTime('auto');
+  setInterval(() => { if (!quitting) void epicTime('auto'); }, 3600000).unref();
   registerShortcuts();
   if (app.isPackaged && !preview) setupUpdates();
   else setUpdate({ state: 'dev' });

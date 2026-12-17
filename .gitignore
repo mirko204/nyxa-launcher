@@ -8,4 +8,4 @@ dist/
 /native/sticks.exe
 /.pad-build/
 /native/pad-check.exe
-/native/epic-library.exe
+/native/epic-time/

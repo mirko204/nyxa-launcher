@@ -82,8 +82,6 @@ const STRINGS = {
     'pos.br': 'Bas droite',
     'pos.off': 'Aucune',
 
-    'tab.accounts': 'Comptes connectés',
-    'tab.accounts.sub': 'Services et temps de jeu',
     'tab.activity': 'Activité',
     'tab.activity.sub': 'Temps de jeu et statistiques',
     'tab.performance': 'Performance',
@@ -302,8 +300,6 @@ const STRINGS = {
     'pos.br': 'Bottom right',
     'pos.off': 'None',
 
-    'tab.accounts': 'Connected accounts',
-    'tab.accounts.sub': 'Services and playtime',
     'tab.activity': 'Activity',
     'tab.activity.sub': 'Playtime and stats',
     'tab.performance': 'Performance',

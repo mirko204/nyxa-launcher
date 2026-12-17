@@ -495,6 +495,7 @@ function renderLibrary() {
     <div class="panel-head">
       <h1>${t('lib.title')}</h1><span class="sub">${t('lib.sub', { n: all.length })}</span>
       <div class="right">
+        ${S.games.some(g=>g.platform==='epic')?'<button class="btn btn-glass btn-sm" data-act="epic-sync">Synchroniser Epic</button>':''}
         <button class="btn btn-glass btn-sm" data-act="rescan">${icon('refresh', 14)} ${t('lib.rescan')}</button>
         <button class="btn btn-primary btn-sm" data-act="add-game">${icon('plus', 14)} ${t('lib.add')}</button>
       </div>
@@ -636,7 +637,6 @@ function openCapture(c) {
 
 const TABS = [
   ['activity', 'activity', 'tab.activity'],
-  ['accounts', 'user', 'tab.accounts'],
   ['performance', 'zap', 'tab.performance'],
   ['captures', 'record', 'tab.captures'],
   ['appearance', 'palette', 'tab.appearance'],
@@ -660,7 +660,6 @@ function renderSettings() {
   const [, , titleKey] = TABS.find((x) => x[0] === tab);
   const body = {
     activity: activityHtml,
-    accounts: accountsHtml,
     performance: performanceHtml,
     captures: captureSettingsHtml,
     appearance: appearanceHtml,
@@ -684,7 +683,6 @@ function renderSettings() {
       for (const r of $$('.setting', el))
         r.style.display = r.textContent.toLowerCase().includes(filter.value.toLowerCase()) ? '' : 'none';
     };
-  if (tab === 'accounts') mountAccounts();
   if (tab === 'performance') startPerf();
   else stopPerf();
 }
@@ -1316,6 +1314,7 @@ document.addEventListener('click', async (e) => {
       return gameMenu(d.id, el);
     case 'row-next':
       return $('#home-row')?.scrollBy({ left: 600 });
+    case 'epic-sync': return epicDialog();
     case 'rescan': {
       el.innerHTML = `${icon('refresh', 14, 'spin')} ${t('lib.scanning')}`;
       const list = await api['games:scan']();

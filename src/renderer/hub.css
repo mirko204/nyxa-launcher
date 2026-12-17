@@ -94,12 +94,6 @@ body:not(.page-home) #bg-shade:after {
   color: #ffffffc9;
 }
 .pc-arrow { color: #ffffffad }
-.account-note {
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--muted);
-  margin: 12px 0;
-}
 #hub {
   padding: 0;
   position: fixed;

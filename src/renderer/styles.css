@@ -1861,3 +1861,7 @@ img.art-bg.ok {
 .win-apps img { width:32px; height:32px; object-fit:contain }
 .win-apps span { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .win-apps button > :last-child { opacity:.55 }
+#epic-body {font-size:14px;line-height:1.55;color:var(--muted)}
+#epic-body p {margin:0 0 12px}
+#page-library .panel-head {flex-wrap:wrap}
+#page-library .panel-head .right {flex-wrap:wrap}
