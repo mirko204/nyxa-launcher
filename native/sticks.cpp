@@ -3,6 +3,10 @@
 #define VIGEM_DYNAMIC
 #include <windows.h>
 #include <Xinput.h>
+#define DIRECTINPUT_VERSION 0x0800
+#include <dinput.h>
+#pragma comment(lib,"dinput8.lib")
+#pragma comment(lib,"dxguid.lib")
 #include <setupapi.h>
 #include <cfgmgr32.h>
 #pragma comment(lib,"setupapi.lib")
@@ -97,6 +101,59 @@ static unsigned connectedSlots(ReadPad readPad=XInputGetState){
     for(DWORD i=0;i<4;i++)if(readPad(i,&pad)==ERROR_SUCCESS)mask|=1u<<i;
     return mask;
 }
+// Run in pad-check.exe, outside the HidHide exception for the physical reader.
+static BOOL CALLBACK countPad(const DIDEVICEINSTANCEW*,void* count){
+    ++*static_cast<unsigned*>(count);
+    return DIENUM_CONTINUE;
+}
+static int visible(){
+    IDirectInput8W* api=nullptr;
+    if(FAILED(DirectInput8Create(GetModuleHandleW(nullptr),DIRECTINPUT_VERSION,IID_IDirectInput8W,
+                                reinterpret_cast<void**>(&api),nullptr)))return 11;
+    unsigned count=0;
+    HRESULT result=api->EnumDevices(DI8DEVCLASS_GAMECTRL,countPad,&count,DIEDFL_ATTACHEDONLY);
+    api->Release();
+    if(FAILED(result))return 11;
+    printf("%u %u\n",connectedSlots(),count);
+    return 0;
+}
+// Look for Windows game usages on individual HID collections. Never select
+// keyboard/mouse/vendor collections just because they share the receiver.
+static bool gameCollection(HDEVINFO devices,SP_DEVINFO_DATA* info){
+    for(DWORD key:{DWORD(SPDRP_HARDWAREID),DWORD(SPDRP_COMPATIBLEIDS)}){
+        char ids[4096]={};
+        DWORD type=0;
+        if(!SetupDiGetDeviceRegistryPropertyA(devices,info,key,&type,reinterpret_cast<PBYTE>(ids),
+                                              sizeof(ids)-2,nullptr)||type!=REG_MULTI_SZ)continue;
+        for(const char* id=ids;*id;id+=strlen(id)+1){
+            if(!_stricmp(id,"HID_DEVICE_SYSTEM_GAME")||!_stricmp(id,"HID_DEVICE_UP:0001_U:0004")||
+               !_stricmp(id,"HID_DEVICE_UP:0001_U:0005"))return true;
+        }
+    }
+    return false;
+}
+static int collections(){
+    HDEVINFO devices=SetupDiGetClassDevsA(nullptr,"HID",nullptr,DIGCF_ALLCLASSES|DIGCF_PRESENT);
+    if(devices==INVALID_HANDLE_VALUE)return 11;
+    SP_DEVINFO_DATA info{};
+    info.cbSize=sizeof(info);
+    for(DWORD i=0;SetupDiEnumDeviceInfo(devices,i,&info);++i){
+        char id[MAX_DEVICE_ID_LEN]={};
+        if(!gameCollection(devices,&info)||CM_Get_Device_IDA(info.DevInst,id,sizeof(id),0)!=CR_SUCCESS)continue;
+        DEVINST node=info.DevInst;
+        for(int depth=0;depth<6;++depth){
+            DEVINST up;
+            char parent[MAX_DEVICE_ID_LEN]={};
+            if(CM_Get_Parent(&up,node,0)!=CR_SUCCESS||CM_Get_Device_IDA(up,parent,sizeof(parent),0)!=CR_SUCCESS)break;
+            node=up;
+            if(_strnicmp(parent,"USB\\VID_",8))continue;
+            printf("%s\t%s\tgame\n",id,parent);
+            if(!strstr(parent,"&MI_"))break;
+        }
+    }
+    SetupDiDestroyDeviceInfoList(devices);
+    return 0;
+}
 // Pair each live XUSB function with its actual Windows parent, never a guessed MI number.
 static int interfaces(){
     HDEVINFO devices=SetupDiGetClassDevsA(nullptr,"USB",nullptr,DIGCF_ALLCLASSES|DIGCF_PRESENT);
@@ -116,7 +173,11 @@ static int interfaces(){
     return 0;
 }
 int main(int argc,char** argv){
-    if(argc==2 && !strcmp(argv[1],"--interfaces"))return interfaces();
+    if(argc==2 && !strcmp(argv[1],"--visible"))return visible();
+    if(argc==2 && !strcmp(argv[1],"--interfaces")){
+        int result=interfaces();
+        return result?result:collections();
+    }
     if(argc==2 && !strcmp(argv[1],"--wait")){
         // No virtual target or settings changes while the receiver is asleep.
         HANDLE pipe=GetStdHandle(STD_INPUT_HANDLE);

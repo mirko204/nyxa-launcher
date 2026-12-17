@@ -143,3 +143,22 @@ test('8BitDo composite receiver: hide game interfaces and verified XUSB only', (
   );
   assert.throws(() => selectPad(devices(...rows), () => [[usb, base + '2']], 3));
 });
+test('8BitDo adds only confirmed game collections under the exact receiver', () => {
+  const base = 'USB\\VID_2DC8&PID_3100\\ABC';
+  const extra = 'HID\\VID_2DC8&PID_3100&MI_01&COL02\\EXTRA';
+  const main = {
+    ...pad,
+    deviceInstancePath: hid.replace('045E', '2DC8'),
+    baseContainerDeviceInstancePath: base,
+    xusbDeviceInstancePath: '',
+  };
+  const ids = selectPad(
+    devices(main, { ...main, deviceInstancePath: extra, gamingDevice: false, usage: 'Vendor' }),
+    () => [
+      [extra, base, 'game'],
+      [extra + '2', base + '2', 'game'],
+      [extra + '3', base, 'keyboard'],
+    ],
+  );
+  assert.deepEqual(ids, [main.deviceInstancePath, extra]);
+});

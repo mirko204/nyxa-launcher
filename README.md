@@ -1,4 +1,4 @@
-# Myrix 0.7.7
+# Myrix 0.7.8
 
 Lis [le guide de cette édition](GUIDE-MYRIX.md) avant de démarrer. Les sections historiques ci-dessous décrivent le projet antérieur.
 

@@ -1,4 +1,4 @@
-const { spawn } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');
 const { profile } = require('../renderer/controls');
 const { meter } = require('./pad-readback');
 const path = require('node:path');
@@ -90,11 +90,7 @@ function failure(code) {
       'Vérifie la restauration dans HidHide',
       'Dans Devices, décoche ta manette si elle reste masquée. Ferme le client HidHide et relance Myrix.',
     ],
-    16: [
-      'missingOutput',
-      'Aucune nouvelle Xbox détectée (16)',
-      'Ferme le jeu puis clique sur Réessayer.',
-    ],
+    16: ['missingOutput', 'Aucune nouvelle Xbox détectée (16)', 'Ferme le jeu puis clique sur Réessayer.'],
     17: [
       'extraOutput',
       'Plusieurs nouvelles manettes détectées',
@@ -151,8 +147,26 @@ module.exports = ({ data, native, game, notify, journal, launch = launchWindows 
     }
   }
   // The process tracker can take several seconds to see a newly launched title.
-  async function prepare(id) {
-    if (!automatic || !child || game()) return;
+  function visiblePads() {
+    return new Promise((resolve, reject) => {
+      execFile(
+        path.join(native, 'pad-check.exe'),
+        ['--visible'],
+        { windowsHide: true, timeout: 4000 },
+        (error, out) => (error ? reject(error) : resolve(out.trim())),
+      );
+    });
+  }
+  async function prepare(id, rocket = false, probe = visiblePads) {
+    if (!rocket && (!automatic || !child || game())) return;
+    if (rocket && !child && !automatic) return true;
+    const block = (message) => {
+      notify('Rocket League · Manette', message);
+      return false;
+    };
+    if (rocket && !child) return block(status.error || 'Attends la connexion de la manette dans Myrix.');
+    if (rocket && !exclusive) return block('Active « Manette virtuelle seule » dans Périphériques.');
+    const processAtStart = child;
     if (data.settings.stickProfiles?.[id]) {
       clearTimeout(launchTimer);
       launching = id;
@@ -166,7 +180,7 @@ module.exports = ({ data, native, game, notify, journal, launch = launchWindows 
     // Only wait for a handshake in progress, never for a sleeping pad.
     for (
       let i = 0;
-      i < 60 &&
+      i < (rocket ? 400 : 60) &&
       child &&
       status.pending &&
       !status.waiting &&
@@ -176,6 +190,37 @@ module.exports = ({ data, native, game, notify, journal, launch = launchWindows 
     ) {
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
+    if (!rocket) return;
+    if (status.waiting) {
+      try {
+        if ((await probe()) === '0 0' && status.waiting && child === processAtStart) return true;
+      } catch {
+        return block('Contrôle Windows indisponible. Réessaie.');
+      }
+      return block('Attends la connexion de la manette dans Myrix puis réessaie.');
+    }
+    const sample = readings?.snapshot();
+    if (child !== processAtStart || !verified || !sample)
+      return block(status.error || status.phase || 'Vérifie la sortie dans Périphériques.');
+    let result;
+    try {
+      result = await probe();
+    } catch {
+      return block('Contrôle Windows indisponible. Réessaie.');
+    }
+    if (child !== processAtStart || !verified || readings?.snapshot()?.slot !== sample.slot)
+      return block('La manette a changé. Réessaie.');
+    if (!/^\d+ \d+$/.test(result)) return block('Contrôle Windows incomplet.');
+    const [mask, count] = result.split(' ').map(Number);
+    if (mask !== 1 << sample.slot || count > 1)
+      return block(
+        'Manettes visibles · XInput ' +
+          mask.toString(2).replace(/0/g, '').length +
+          ' · DirectInput ' +
+          count +
+          '. Ferme Steam et les autres logiciels de manette puis réessaie.',
+      );
+    return true;
   }
   function sync() {
     const running = game();

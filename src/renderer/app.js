@@ -1143,7 +1143,7 @@ async function launch(id) {
   if (S.running.includes(id)) return;
   document.body.classList.add('starting-game');
   setTimeout(() => document.body.classList.remove('starting-game'), 1200);
-  await api['games:launch'](id);
+  if (!(await api['games:launch'](id))) return;
   toast(t('home.launching'), g.name);
 }
 

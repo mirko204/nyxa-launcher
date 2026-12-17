@@ -176,3 +176,29 @@ test('a late receiver already hidden by the old software can be recognized', () 
   assert.ok(alreadyHidden(io, { on: true, hidden: [base] }));
   assert.ok(!alreadyHidden(io, { on: true, hidden: ['OTHER'] }));
 });
+test('Rocket League only starts with the verified virtual slot and no extra DirectInput pad', async () => {
+  const { pad, procs } = setup();
+  const p = procs[0];
+  p.line('exclusive');
+  p.line('0 1 1 0 0 0 0');
+  for (const [result, expected] of [
+    ['2 1', true],
+    ['2 2', false],
+    ['3 1', false],
+    ['1 1', false],
+    ['invalid', false],
+  ]) {
+    assert.equal(await pad.prepare('rl', true, async () => result), expected);
+  }
+  pad.stop();
+  p.close(0);
+});
+test('Rocket League waiting state allows keyboard only when both APIs are empty', async () => {
+  const { pad, procs } = setup();
+  const p = procs[0];
+  p.line('phase waiting');
+  assert.equal(await pad.prepare('rl', true, async () => '0 1'), false);
+  assert.equal(await pad.prepare('rl', true, async () => '0 0'), true);
+  pad.stop();
+  p.close(0);
+});

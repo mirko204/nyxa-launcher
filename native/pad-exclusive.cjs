@@ -43,8 +43,12 @@ function selectPad(json, interfaces = () => [], mask = 0) {
   if (mixed && !branded) fail(12);
   const ids = pads.map((d) => d.deviceInstancePath);
   // On composite receivers never cloak the entire parent or accessory interfaces.
+  const nodes = branded ? interfaces() : [];
+  for (const [id, parent, kind] of nodes) {
+    if (kind === 'game' && upper(parent) === base && /^HID\\VID_/i.test(id)) ids.push(id);
+  }
   const children = branded
-    ? interfaces()
+    ? nodes
         .filter(([id, parent]) => upper(parent) === base && /^USB\\VID_[^\\]+&MI_[0-9A-F]{2}\\/i.test(id))
         .map(([id]) => id)
     : [];

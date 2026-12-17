@@ -640,7 +640,9 @@ function ipc() {
 
   h('games:scan', scanGames);
   h('games:launch', async (id) => {
-    await pc.preparePad(id);
+    const name = games.find((g) => g.id === id)?.name || '';
+    const rocket = /^rocket\s*league\b/i.test(name) || id === 'steam:252950';
+    if ((await pc.preparePad(id, rocket)) === false) return false;
     return !quitting && launchGame(id);
   });
   h('games:override', (id, patch) => {
