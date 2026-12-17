@@ -1,4 +1,4 @@
-# Myrix 0.7.6 • Windows x64
+# Myrix 0.7.7 • Windows x64
 
 Cette édition personnelle regroupe les jeux et les commandes du PC. Elle ne modifie pas le shell de Windows. Le centre de contrôle est en français. Les anciennes pages conservent leur choix français / anglais.
 

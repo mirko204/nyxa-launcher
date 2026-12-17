@@ -90,10 +90,11 @@ static int findSource(){
         Sleep(25);
     }
 }
-static unsigned connectedSlots(){
+using ReadPad=decltype(&XInputGetState);
+static unsigned connectedSlots(ReadPad readPad=XInputGetState){
     XINPUT_STATE pad{};
     unsigned mask=0;
-    for(DWORD i=0;i<4;i++)if(XInputGetState(i,&pad)==ERROR_SUCCESS)mask|=1u<<i;
+    for(DWORD i=0;i<4;i++)if(readPad(i,&pad)==ERROR_SUCCESS)mask|=1u<<i;
     return mask;
 }
 // Pair each live XUSB function with its actual Windows parent, never a guessed MI number.
@@ -152,23 +153,38 @@ int main(int argc,char** argv){
     phase("driver");
     auto client=vigem_alloc();
     if(!client||!VIGEM_SUCCESS(vigem_connect(client)))return 3;
+    // Take both baselines before creating the target. Never mix observations
+    // from two XInput implementations during one verification sequence.
+    const auto legacyModule=LoadLibraryExW(L"xinput9_1_0.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+    const auto legacy=legacyModule?reinterpret_cast<ReadPad>(GetProcAddress(legacyModule,"XInputGetState")):nullptr;
+    const unsigned legacyBefore=legacy?connectedSlots(legacy):0;
     const unsigned before=connectedSlots();
+    ReadPad readOutput=XInputGetState;
     auto target=vigem_target_x360_alloc();
     if(!target||!VIGEM_SUCCESS(vigem_target_add(client,target)))return 4;
     phase("verify");
     // A driver's user index may differ from the XInput slot visible to this process.
-    const int verified=verifyPad(before,physical,[&](int marker){
-        XUSB_REPORT probe{};
-        probe.sThumbLX=SHORT(marker);
-        probe.sThumbRY=SHORT(-marker);
-        return VIGEM_SUCCESS(vigem_target_x360_update(client,target,probe));
-    },[](int index,int marker){
-        XINPUT_STATE actual{};
-        if(XInputGetState(index,&actual)!=ERROR_SUCCESS)return -1;
-        const auto& g=actual.Gamepad;
-        return int(g.sThumbLX==marker && g.sThumbRY==-marker && !g.sThumbLY && !g.sThumbRX &&
-                   !g.wButtons && !g.bLeftTrigger && !g.bRightTrigger);
-    },[](){Sleep(25);});
+    auto check=[&](){
+        return verifyPad(before,physical,[&](int marker){
+            XUSB_REPORT probe{};
+            probe.sThumbLX=SHORT(marker);
+            probe.sThumbRY=SHORT(-marker);
+            return VIGEM_SUCCESS(vigem_target_x360_update(client,target,probe));
+        },[&](int index,int marker){
+            XINPUT_STATE actual{};
+            if(readOutput(index,&actual)!=ERROR_SUCCESS)return -1;
+            const auto& g=actual.Gamepad;
+            return int(g.sThumbLX==marker && g.sThumbRY==-marker && !g.sThumbLY && !g.sThumbRX &&
+                       !g.wButtons && !g.bLeftTrigger && !g.bRightTrigger);
+        },[](){Sleep(25);});
+    };
+    int verified=check();
+    if((verified==-16 || verified==-19) && legacy && legacyBefore==before){
+        phase("compat");
+        readOutput=legacy;
+        int second=check();
+        if(second!=-16 || verified!=-19)verified=second;
+    }
     if(verified<0){
         vigem_target_remove(client,target);
         vigem_target_free(target);
@@ -191,7 +207,7 @@ int main(int argc,char** argv){
         // time to land. Never label an older packet with a new profile.
         if(sent==revision){
             XINPUT_STATE actual{};
-            if(XInputGetState(slot,&actual)!=ERROR_SUCCESS){result=5;break;}
+            if(readOutput(slot,&actual)!=ERROR_SUCCESS){result=5;break;}
             const auto& a=actual.Gamepad;
             bool heartbeat=!last||GetTickCount()-last>=250;
             bool matches=a.sThumbLX==previous.sThumbLX&&a.sThumbLY==previous.sThumbLY&&

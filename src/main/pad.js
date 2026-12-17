@@ -28,6 +28,7 @@ const phases = {
   choose: 'Plusieurs manettes détectées. Appuie sur A sur celle à utiliser.',
   driver: 'Vérification de ViGEmBus…',
   verify: 'Vérification de la Xbox virtuelle…',
+  compat: 'Nouvel essai avec XInput 9.1.0…',
 };
 function failure(code) {
   const [reason, error, hint] = {
@@ -91,7 +92,7 @@ function failure(code) {
     ],
     16: [
       'missingOutput',
-      'Windows ne répond pas sur la nouvelle Xbox',
+      'Aucune nouvelle Xbox détectée (16)',
       'Ferme le jeu puis clique sur Réessayer.',
     ],
     17: [
@@ -100,6 +101,7 @@ function failure(code) {
       'Ferme les autres logiciels de manette puis réessaie.',
     ],
     18: ['echo', 'Les axes virtuels ne répondent plus', 'Reconnecte le récepteur puis clique sur Réessayer.'],
+    19: ['noEcho', 'Xbox détectée, aucun retour des sticks (19)', 'Ferme le jeu puis clique sur Réessayer.'],
     9: ['timeout', 'Le module manette ne répond pas', 'Reconnecte la manette puis relance Myrix.'],
   }[code] || ['module', 'Module manette indisponible (' + code + ')', 'Vérifie ton installation de Myrix.'];
   return { active: false, reason, error, hint };
