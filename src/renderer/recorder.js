@@ -71,7 +71,7 @@ async function clipKey() {
   if (S.rec?.replay) return saveReplay();
   if (S.rec) return flash('Enregistrement manuel en cours.');
   if (!S.running.length) return flash('En attente d’un jeu détecté.');
-  if (!S.settings.autoReplay) return flash('Clips automatiques désactivés dans Mon PC › Clips.');
+  if (!S.settings.autoReplay) return flash('Clips automatiques désactivés dans la barre latérale › Clips.');
   pausedReplay = false;
   syncReplay();
   flash(lastReplayError || 'Mémoire tampon en préparation. Réessaie dans quelques secondes.');

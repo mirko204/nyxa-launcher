@@ -397,9 +397,6 @@ body .lib-tools {
   }
 }
 @media (max-width: 1210px) {
-  #pc-time {
-    display: none;
-  }
   .rec-chip.on {
     position: fixed;
     left: 230px;
@@ -569,26 +566,74 @@ body .lib-tools {
 #pad-state.padVerified .hr > span { color: #98e9ca; }
 #pad-state.padVerified .hr > span::before { content: '✓'; margin-right: 7px; }
 #pc-dock {
-  position:fixed; z-index:75; inset:65px auto 28px 0; width:12px;
-  display:flex; align-items:center; -webkit-app-region:no-drag;
+  --dock-width: 216px;
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 75;
+  width: 10px;
+  -webkit-app-region: no-drag;
 }
 #pc-dock::before {
-  content:''; position:absolute; left:3px; width:4px; height:58px;
-  background:#ffffff75; border-radius:6px; box-shadow:0 0 12px var(--accent);
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 3px;
+  margin: auto;
+  width: 3px;
+  height: 54px;
+  background: #ffffff75;
+  border-radius: 6px;
+  box-shadow: 0 0 12px var(--accent);
 }
 #pc-dock > div {
-  min-width:194px; max-height:100%; overflow:auto; padding:10px;
-  background:linear-gradient(140deg,rgba(var(--accent-rgb),.14),transparent 54%),#0d0a19d9;
-  border:1px solid #ffffff25; border-left:0; border-radius:0 23px 23px 0;
-  backdrop-filter:blur(26px); transform:translateX(-104%); transition:transform .19s ease;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: var(--dock-width);
+  height: 100%;
+  overflow: auto;
+  padding: 18px 12px;
+  gap: clamp(2px, 0.6vh, 8px);
+  background: linear-gradient(155deg, rgba(var(--accent-rgb), .14), transparent 55%), #0d0a19e8;
+  border-right: 1px solid #ffffff25;
+  backdrop-filter: blur(26px);
+  transform: translate3d(-100%, 0, 0);
+  transition: transform 320ms cubic-bezier(.4, 0, .2, 1), box-shadow 320ms;
 }
-#pc-dock:is(:hover,:focus-within) > div { transform:none; box-shadow:0 10px 40px #0005 }
-#pc-dock header,#pc-dock button { display:flex;align-items:center;gap:12px;padding:0 12px;height:clamp(33px,5.6vh,45px);font-size:13px }
-#pc-dock header { font-weight:700; margin-bottom:5px }
-#pc-dock time { margin-left:auto }
-#pc-dock button { width:100%;border-radius:13px;color:var(--muted);background:transparent }
-#pc-dock button:is(:hover,:focus-visible) {background:rgba(var(--accent-rgb),.26);color:white}
-@media (prefers-reduced-motion:reduce) { #pc-dock > div { transition:none } }
+#pc-dock:is(:hover, :focus-within) {
+  /* Keep the pointer inside the target while the panel catches up. */
+  width: var(--dock-width);
+}
+#pc-dock:is(:hover, :focus-within) > div {
+  transform: translate3d(0, 0, 0);
+  transition-duration: 400ms;
+  box-shadow: 0 10px 40px #0005;
+}
+#pc-dock button, #pc-dock footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+  height: clamp(34px, 6.4vh, 52px);
+  font-size: 13px;
+}
+#pc-dock button {
+  width: 100%;
+  border-radius: 13px;
+  color: var(--muted);
+  background: transparent;
+}
+#pc-dock button:is(:hover, :focus-visible) {
+  background: rgba(var(--accent-rgb), .26);
+  color: white;
+}
+#pc-dock footer {
+  margin-top: auto;
+  border-top: 1px solid #ffffff16;
+}
+@media (prefers-reduced-motion: reduce) {
+  #pc-dock > div { transition: none }
+}
 #display-panel { grid-column:1/-1;min-width:0 }
 #display-panel .screen-bar { position:sticky;top:0;z-index:2;background:#181525f5;border:1px solid #ffffff22;border-radius:18px;padding:10px 14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px }
 .screen-bar span {flex:1;min-width:115px;font-size:13px}

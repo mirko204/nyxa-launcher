@@ -1,7 +1,7 @@
 {
   "name": "myrix-launcher",
   "productName": "Myrix",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Launcher de jeux PC pour Windows : tous tes jeux au même endroit, ton temps de jeu et tes captures.",
   "main": "src/main/main.js",
   "author": "mirko204",

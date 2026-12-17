@@ -1508,8 +1508,8 @@ async function init() {
   api.on('audio:pcm',chunk=>captureBus?.pcm(chunk));
   api.on('audio:lost',()=>{
     if(S.rec?.recorder.state==='recording') S.rec.recorder.stop();
-    api['pc:run']('captureError',{message:'Audio interrompu. Vérifie le jeu et Discord dans Mon PC › Son.'}).catch(()=>{});
-    toast('Capture audio interrompue','Vérifie le jeu et Discord dans Mon PC › Son.');
+    api['pc:run']('captureError',{message:'Audio interrompu. Vérifie le jeu et Discord dans la barre latérale › Son.'}).catch(()=>{});
+    toast('Capture audio interrompue','Vérifie le jeu et Discord dans la barre latérale › Son.');
   });
   api.on('record:toggle', toggleRecording);
   api.on('captures:changed', () => {

@@ -18,10 +18,11 @@ const hubTabs = {
 };
 const dock = document.createElement('nav');
 dock.id = 'pc-dock';
-dock.setAttribute('aria-label', 'Mon PC');
-dock.innerHTML = '<div><header><span id="pc-net"></span>Mon PC<time id="pc-time"></time></header>' +
+dock.setAttribute('aria-label', 'Barre latérale');
+dock.innerHTML = '<div>' +
   Object.entries(hubTabs).map(([key,[glyph,label]]) =>
-    '<button data-hub="'+key+'">'+icon(glyph,18)+esc(label)+'</button>').join('') + '</div>';
+    '<button data-hub="'+key+'">'+icon(glyph,18)+esc(label)+'</button>').join('') +
+  '<footer><span id="pc-net"></span><time id="pc-time"></time></footer></div>';
 document.body.append(dock);
 dock.onkeydown = e => { if(e.key==='Escape') document.activeElement.blur(); };
 dock.onmousedown = e => { if(e.target.closest('button')) e.preventDefault(); };

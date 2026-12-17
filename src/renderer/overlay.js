@@ -122,7 +122,7 @@ async function pulse() {
       ? ''
       : config.fpsEnabled
         ? 'En attente de mesures en jeu'
-        : 'Active les FPS dans Mon PC › Performances';
+        : 'Active les FPS dans la barre latérale › Performances';
     if (!s.fps) samples.length = 0;
     else samples.push(s.fps);
     if (samples.length > 42) samples.shift();

@@ -1,4 +1,4 @@
-# Myrix 0.9.0 • Windows x64
+# Myrix 0.9.1 • Windows x64
 
 Cette édition personnelle regroupe les jeux et les commandes du PC. Elle ne modifie pas le shell de Windows. Le centre de contrôle est en français. Les anciennes pages conservent leur choix français / anglais.
 
@@ -24,7 +24,7 @@ Dans Bibliothèque → Applications, retrouve les applications du menu Démarrer
 
 Le temps Steam provient du compte actif ou du dernier compte identifié localement. Un clic droit sur un jeu → Profil et collection → Corriger permet de saisir le total actuel en heures et minutes, y compris pour Epic. Myrix ajoute les sessions suivantes. Revenir au suivi automatique rétablit le calcul sans effacer les sessions. Les heures saisies ne créent aucune session fictive dans les graphiques par jour.
 
-Pour changer le raccourci de l’overlay, ouvre Mon PC → Préférences et clique sur la combinaison affichée. Appuie sur les touches souhaitées ou sur Échap pour annuler.
+Pour changer le raccourci de l’overlay, ouvre Barre latérale → Préférences et clique sur la combinaison affichée. Appuie sur les touches souhaitées ou sur Échap pour annuler.
 
 ## Mises à jour de la version installée
 
@@ -32,7 +32,7 @@ Lance Myrix depuis son raccourci habituel. La version installée depuis GitHub v
 
 Les éditions d’essai Myrix 0.5 et portable restent isolées. Si tu utilises uniquement une de ces éditions, quitte-la puis installe une fois Myrix-Setup depuis la page Releases de mirko204/nyxa-launcher. Les paramètres de la version officielle et ceux de la version d’essai sont séparés. Les captures partagent les mêmes dossiers et leur suppression agit sur les fichiers réels.
 
-Clique sur **Mon PC** en haut à gauche. Essaie les commandes hors jeu, puis avec un jeu en mode fenêtré sans bordures. Pour démarrer en plein écran à l’ouverture de session, coche **Mode console** et **Lancer avec Windows** dans Préférences.
+Survole le bord gauche, à n’importe quelle hauteur. La barre latérale glisse à l’ouverture et se replie quand tu la quittes. Essaie les commandes hors jeu, puis avec un jeu en mode fenêtré sans bordures. Pour démarrer en plein écran à l’ouverture de session, coche **Mode console** et **Lancer avec Windows** dans Préférences.
 
 ## Raccourcis
 
@@ -59,28 +59,28 @@ Le fond du jeu remplit l’écran à l’accueil. Pour afficher la bannière ent
 
 ## Overlay en jeu
 
-Utilise **Ctrl + Maj + Espace** ou **Mon PC › Son › Overlay**. Ferme avec Échap ou en cliquant dans le jeu. Le mode fenêtré sans bordures est conseillé, le plein écran exclusif peut masquer cette fenêtre. L’overlay prend le focus et évite de réafficher le launcher. Aucun code ne s’insère dans le jeu.
+Utilise **Ctrl + Maj + Espace** ou **Barre latérale › Son › Overlay**. Ferme avec Échap ou en cliquant dans le jeu. Le mode fenêtré sans bordures est conseillé, le plein écran exclusif peut masquer cette fenêtre. L’overlay prend le focus et évite de réafficher le launcher. Aucun code ne s’insère dans le jeu.
 
 - Déplace chaque panneau par son titre et redimensionne-le par le coin inférieur droit. La barre du haut masque ou réaffiche les panneaux et la flèche circulaire rétablit la disposition initiale.
 - Le mélangeur agit sur les volumes Windows. Clique sur l’icône du micro pour couper le périphérique sélectionné. Les commandes musicales pilotent la session multimédia Windows.
-- Les températures et la charge GPU dépendent des pilotes. Pour les FPS, active PresentMon dans **Mon PC › Performances** avant la partie.
+- Les températures et la charge GPU dépendent des pilotes. Pour les FPS, active PresentMon dans **Barre latérale › Performances** avant la partie.
 - Appuie sur F10 pour sauvegarder le clip. Les captures d’écran depuis le panneau visent l’écran de l’overlay. La vidéo garde sa source du menu Clips.
 
 ## Son et profils
 
 Le mélangeur regroupe les sessions par application. Le bouton de droite coupe ou réactive le son. Clique sur le nom du casque ou du micro pour changer de périphérique. Les logos proviennent des exécutables accessibles à Windows. Les indicateurs de niveau suivent les périphériques par défaut. Certaines applications gardent la sortie précédente jusqu’au prochain lancement.
 
-Pour tout le PC, ouvre **Mon PC › Son › Obtenir Equalizer APO** si ce composant manque. Après installation, sélectionne ta sortie dans Equalizer APO et redémarre si demandé. Dans Myrix, clique sur **Relier au PC** et confirme. Myrix sauvegarde la configuration standard avant d’y ajouter son profil. Si le dossier est protégé ou l’installation personnalisée, affiche le fichier Myrix-EQ.txt et ajoute-le avec Include dans l’éditeur APO. Active **Appliquer au PC**. Compare le son en cochant puis décochant **Activer**. Le lien atteste que le fichier est référencé, le pilote doit aussi être actif sur le bon casque. Sans APO, l’égaliseur traite uniquement les musiques locales de Myrix.
+Pour tout le PC, ouvre **Barre latérale › Son › Obtenir Equalizer APO** si ce composant manque. Après installation, sélectionne ta sortie dans Equalizer APO et redémarre si demandé. Dans Myrix, clique sur **Relier au PC** et confirme. Myrix sauvegarde la configuration standard avant d’y ajouter son profil. Si le dossier est protégé ou l’installation personnalisée, affiche le fichier Myrix-EQ.txt et ajoute-le avec Include dans l’éditeur APO. Active **Appliquer au PC**. Compare le son en cochant puis décochant **Activer**. Le lien atteste que le fichier est référencé, le pilote doit aussi être actif sur le bon casque. Sans APO, l’égaliseur traite uniquement les musiques locales de Myrix.
 
-Dans **Mon PC › Son › Mixage des clips**, laisse PC entier pour le mix habituel ou choisis le processus du jeu en cours sous Windows compatible (build 20348 ou plus récent). Clique sur Actualiser après avoir lancé le jeu. Dans ce second mode, Discord est exclu par défaut. Pour l’ajouter, rejoins un salon et active l’option. Une source absente à l’ouverture bloque la capture isolée. Avec plusieurs processus portant le même nom, vérifie le son par un court essai. Les volumes jeu, Discord et micro modifient seulement le mix enregistré. Les sources et la réduction du bruit micro s’appliquent au démarrage de la capture. L’export comporte une seule piste mixée.
+Dans **Barre latérale › Son › Mixage des clips**, laisse PC entier pour le mix habituel ou choisis le processus du jeu en cours sous Windows compatible (build 20348 ou plus récent). Clique sur Actualiser après avoir lancé le jeu. Dans ce second mode, Discord est exclu par défaut. Pour l’ajouter, rejoins un salon et active l’option. Une source absente à l’ouverture bloque la capture isolée. Avec plusieurs processus portant le même nom, vérifie le son par un court essai. Les volumes jeu, Discord et micro modifient seulement le mix enregistré. Les sources et la réduction du bruit micro s’appliquent au démarrage de la capture. L’export comporte une seule piste mixée.
 
 Lorsqu’un jeu est détecté, le premier profil actif peut agir sur le volume principal, Discord, Spotify et Chrome si les sessions existent. Les niveaux vides sont ignorés. Myrix tente de rétablir les valeurs au départ du jeu si elles n’ont pas changé entre-temps. En cas d’arrêt brutal, il peut être nécessaire de rétablir le volume et l’alimentation manuellement. Évite les sessions simultanées pour les essais. Les plans disponibles dépendent du PC.
 
 ## Vidéos et replay
 
-Dans Mon PC › Clips, choisis une fenêtre ou un écran, la hauteur maximale, la fréquence demandée et le débit. Vérifie la source après chaque redémarrage. Le son système peut inclure toutes les applications, même quand tu sélectionnes une fenêtre. Le microphone est désactivé au départ. Choisis une source sans contenu privé.
+Dans Barre latérale › Clips, choisis une fenêtre ou un écran, la hauteur maximale, la fréquence demandée et le débit. Vérifie la source après chaque redémarrage. Le son système peut inclure toutes les applications, même quand tu sélectionnes une fenêtre. Le microphone est désactivé au départ. Choisis une source sans contenu privé.
 
-Par défaut, le tampon démarre quand Myrix détecte un jeu. **Mon PC › Clips › Automatique en jeu** permet de le désactiver. La source par défaut est l’écran, y compris les autres fenêtres visibles si tu changes d’application pendant la partie. Le son suit tes réglages. Le micro est désactivé à la première installation. Après détection, laisse le tampon se remplir. F10 ou ton raccourci conserve jusqu’à la durée demandée, à une image clé près. Avant remplissage, le clip sera plus court. Les segments temporaires sur disque sont supprimés au fil de l’eau puis à l’arrêt. F9 arrête aussi le tampon actif. Il faut relancer la capture si tu l’as interrompue en cours de partie.
+Par défaut, le tampon démarre quand Myrix détecte un jeu. **Barre latérale › Clips › Automatique en jeu** permet de le désactiver. La source par défaut est l’écran, y compris les autres fenêtres visibles si tu changes d’application pendant la partie. Le son suit tes réglages. Le micro est désactivé à la première installation. Après détection, laisse le tampon se remplir. F10 ou ton raccourci conserve jusqu’à la durée demandée, à une image clé près. Avant remplissage, le clip sera plus court. Les segments temporaires sur disque sont supprimés au fil de l’eau puis à l’arrêt. F9 arrête aussi le tampon actif. Il faut relancer la capture si tu l’as interrompue en cours de partie.
 
 Ouvre une vidéo de la galerie puis **Découper / MP4**. Saisis les temps en secondes. Le recadrage 9:16 conserve le centre de l’image. Myrix produit une copie dans Vidéos\Myrix. L’enregistrement est en WebM, l’export MP4 utilise H.264 et AAC lorsque le son est présent. Les performances réellement atteintes dépendent du PC. Le filtre de jeu s’appuie sur les noms des fichiers.
 
@@ -92,7 +92,7 @@ Les bilans CPU et RAM sont échantillonnés toutes les dix secondes. Les tempér
 
 ### Manette
 
-Dans **Mon PC › Périphériques**, choisis **Tous les jeux**, puis **8, 9, 10, 11 ou 12 bits** en haut de la page. Les deux sticks changent ensemble et conservent leurs courbes et zones mortes. Pour les régler séparément, utilise le menu sous chaque stick. **Native** garde la résolution de départ. Le profil du jeu détecté est prioritaire sur le profil global.
+Dans **Barre latérale › Périphériques**, choisis **Tous les jeux**, puis **8, 9, 10, 11 ou 12 bits** en haut de la page. Les deux sticks changent ensemble et conservent leurs courbes et zones mortes. Pour les régler séparément, utilise le menu sous chaque stick. **Native** garde la résolution de départ. Le profil du jeu détecté est prioritaire sur le profil global.
 
 **Connexion automatique** est activée par défaut. Dès le premier réglage enregistré, Myrix retrouve la manette au démarrage ou quand tu l’allumes et tente de la reconnecter après une déconnexion. Il suffit de laisser Myrix ouvert ou réduit. Le mode automatique exige une seule entrée XInput et une seule sortie Xbox vérifiée. Le choix de résolution est sauvegardé sur ton PC et reste modifiable pendant le jeu.
 
@@ -112,7 +112,7 @@ Si la connexion échoue, lis le message sous les sticks et le conseil près de *
 
 ### Spotify Premium
 
-Dans **Mon PC › Spotify**, ouvre Spotify Developers, crée ton application Web API et déclare exactement `http://127.0.0.1:8888/callback`. Colle uniquement le Client ID dans Myrix puis autorise la connexion dans ton navigateur. La session est chiffrée localement. Le bouton Déconnexion efface la copie locale.
+Dans **Barre latérale › Spotify**, ouvre Spotify Developers, crée ton application Web API et déclare exactement `http://127.0.0.1:8888/callback`. Colle uniquement le Client ID dans Myrix puis autorise la connexion dans ton navigateur. La session est chiffrée localement. Le bouton Déconnexion efface la copie locale.
 
 Choisis un appareil Spotify Connect disponible. Si nécessaire lance Spotify une fois sur ton PC et choisis-le. Myrix pilote ce lecteur depuis le launcher ou l’overlay. Pour certaines playlists partagées, Spotify peut autoriser la lecture de la playlist sans donner accès à son détail. L’overlay garde les commandes multimédias Windows sans compte connecté.
 
