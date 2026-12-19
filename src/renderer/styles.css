@@ -1865,3 +1865,12 @@ img.art-bg.ok {
 #epic-body p {margin:0 0 12px}
 #page-library .panel-head {flex-wrap:wrap}
 #page-library .panel-head .right {flex-wrap:wrap}
+
+#rocket-profile { width:min(475px,94vw); max-height:82vh; overflow:auto; margin:5vh 0; line-height:1.55; }
+#rocket-profile p { margin:8px 0; }
+#rocket-profile h3 { margin-bottom:2px; }
+#rocket-profile .rl-version { opacity:.7; font-size:12px; margin-bottom:18px; }
+#rocket-profile hr { border:0; border-top:1px solid #ffffff24; margin:16px 0; }
+#rocket-profile .actions { flex-wrap:wrap; margin-bottom:16px; }
+#rl-status { overflow-wrap:anywhere; }
+#rl-status p { opacity:.85; }

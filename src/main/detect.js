@@ -320,14 +320,20 @@ function guessEpicDir(name) {
 async function detectEpic() {
   const catalog = readEpicCatalog();
   const byApp = new Map();
-  const add = ({ app, ns, item, name, installDir, size }) => {
+  const add = ({ app, ns, item, name, installDir, size, exe }) => {
     if (!app || byApp.has(app.toLowerCase())) return;
     const cat = catalog[`${ns}:${item}`] || {};
     const title = name || cat.title || (installDir && path.basename(installDir)) || app;
-    const dir = installDir && exists(installDir) ? installDir : guessEpicDir(title);
+    let dir = installDir && exists(installDir) ? installDir : guessEpicDir(title);
+    if (app.toLowerCase() === 'sugar' && dir) {
+      if (/[\\/]Binaries[\\/]Win64[\\/]?$/i.test(dir)) dir = path.resolve(dir, '..', '..');
+      if (!exe && exists(path.join(dir, 'Binaries', 'Win64', 'Launcher.exe')))
+        exe = 'Binaries/Win64/Launcher.exe';
+    }
     const launchId = ns && item ? `${ns}%3A${item}%3A${app}` : app;
     byApp.set(app.toLowerCase(), {
       id: `epic:${app}`,
+      rocket: app.toLowerCase() === "sugar" ? { ns, exe } : undefined,
       platform: 'epic',
       name: title,
       installDir: dir,
@@ -355,7 +361,7 @@ async function detectEpic() {
         if (!m.DisplayName || !m.AppName || m.bIsIncompleteInstall) continue;
         const cats = (m.AppCategories || []).map((c) => String(c).toLowerCase());
         if (cats.length && !cats.includes('games')) continue;
-        add({ app: m.AppName, ns: m.CatalogNamespace, item: m.CatalogItemId, name: m.DisplayName, installDir: norm(m.InstallLocation), size: m.InstallSize });
+        add({ app: m.AppName, exe: m.LaunchExecutable, ns: m.CatalogNamespace, item: m.CatalogItemId, name: m.DisplayName, installDir: norm(m.InstallLocation), size: m.InstallSize });
       } catch {}
     }
   }

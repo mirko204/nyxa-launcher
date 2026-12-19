@@ -74,7 +74,8 @@ let tray = null;
 let quitting = false;
 let games = [];
 let tracker = null;
-let pc, video, epicTime;
+const rocketApi = require('./rocket');
+let pc, video, epicTime, rocketProfile;
 const { chooseArt, profile } = require('./core');
 
 /* ---------------- Fenêtre ---------------- */
@@ -408,11 +409,25 @@ async function resolveAllArt() {
   send('games:updated', gameList());
 }
 
-function launchGame(id) {
+async function launchGame(id) {
   const g = games.find((x) => x.id === id);
   if (!g) return false;
   const l = g.launch;
-  if (l.type === 'url') {
+  if (rocketApi.isRocket(g) && rocketProfile.enabled()) {
+    const result = await rocketProfile.launch(g);
+    if (result.error) {
+      const messages = {
+        pending: 'Confirme le pseudo dans Bibliothèque → Comptes Epic avant de jouer.',
+        auth: 'Reconnecte ton compte dans Bibliothèque → Comptes Epic.',
+        install: 'Vérifie les fichiers de Rocket League dans Epic puis relance la détection.',
+        running: 'Rocket League est déjà ouvert ou en cours de lancement.',
+        busy: 'Une opération Epic est déjà en cours.',
+        storage: 'Chiffrement Windows indisponible.'
+      };
+      notify('Rocket League', messages[result.error] || 'Connexion ou lancement impossible. Le compte du lanceur Epic reste inchangé.');
+      return false;
+    }
+  } else if (l.type === 'url') {
     shell
       .openExternal(l.url + (data.settings.silentLaunch && l.silentParam ? l.silentParam : ''))
       .catch((e) => notify('Lancement impossible', e.message));
@@ -645,10 +660,23 @@ function ipc() {
 
   h('apps:list', windowsApps.list);
   h('apps:launch', windowsApps.open);
+  const helper = path.join(app.isPackaged ? process.resourcesPath : ROOT, 'native', 'epic-time', 'epic-time.exe');
+  rocketProfile = rocketApi.create({
+    file: path.join(app.getPath('userData'), 'rocket-session.bin'),
+    safeStorage: require('electron').safeStorage, shell,
+    run: request => require('./epic-time').invoke(helper, request),
+    running: () => quitting || games.some(g => rocketApi.isRocket(g) && tracker?.runningIds().includes(g.id)),
+    start: (exe, args) => new Promise((resolve, reject) => {
+      const child = spawn(exe, args, {cwd:path.dirname(exe), detached:true, stdio:'ignore'});
+      child.once('error', reject);
+      child.once('spawn', () => { child.unref(); resolve(); });
+    }),
+  });
+  h('epic:rocket', (action, value) => rocketProfile.manage(action, value));
   epicTime = require('./epic-time').create({
     file: path.join(app.getPath('userData'), 'epic-time.bin'),
     exe: path.join(app.isPackaged ? process.resourcesPath : ROOT, 'native', 'epic-time', 'epic-time.exe'),
-    safeStorage: require('electron').safeStorage, shell, data, games: () => games,
+    safeStorage: require('electron').safeStorage, shell, data, games: () => games.filter(g => !rocketProfile.enabled() || !rocketApi.isRocket(g)),
     running: () => tracker?.runningIds() || [], save: store.save,
     changed: () => send('games:updated', gameList()),
   });

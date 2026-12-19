@@ -1,0 +1,45 @@
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
+const {create, isRocket} = require('../src/main/rocket');
+const game = {id:'epic:Sugar',platform:'epic',name:'Rocket League',installDir:'games',rocket:{ns:'a'.repeat(32),exe:'Binaries/Win64/Launcher.exe'}};
+test('Rocket League only, persists rotated session and never falls back on failure', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'myrix-rl-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const file=path.join(dir,'profile');
+  const starts=[];
+  const opts={file, safeStorage:{isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decryptString:b=>b.toString()},
+    verify:async()=>true,exists:()=>true,running:()=>false,start:(exe,args)=>starts.push({exe,args}),
+    run:async r=>({account:'a'.repeat(32),name:'Example',refresh:r.action==='rocket-link'?'one':'two',ticket:'z'.repeat(32)})};
+  const p=create(opts);
+  assert.equal(p.enabled(),false);
+  assert.equal(isRocket({platform:'epic',id:'epic:Fortnite',name:'Fortnite'}),false);
+  assert.equal(isRocket({...game,platform:'steam'}),false);
+  assert.equal((await p.manage('code','bad')).error,'auth');
+  assert.equal((await p.manage('launch',game)).error,'invalid');
+  const info=await p.manage('code','x'.repeat(32));
+  assert.equal(info.pending,'Example');
+  assert.equal(fs.existsSync(file),false);
+  assert.equal((await p.launch(game)).error,'pending');
+  assert.equal((await p.manage('confirm','Other')).error,'auth');
+  assert.equal((await p.manage('confirm','Example')).name,'Example');
+  assert.equal(info.refresh,undefined);
+  assert.equal((await p.launch({...game,rocket:{...game.rocket,exe:'../other.exe'}})).error,'install');
+  const invalid = create({...opts,verify:async()=>false});
+  assert.equal((await invalid.launch(game)).error,'install');
+  assert.equal(starts.length,0);
+  assert.equal((await p.launch(game)).error,'');
+  assert.equal(starts.length,1);
+  assert.ok(starts[0].args.includes('-epicapp=Sugar'));
+  assert.equal(JSON.parse(fs.readFileSync(file)).refresh,'two');
+  assert.equal((await p.launch(game)).error,'running');
+  const expired=create({...opts,run:async()=>({error:'auth'})});
+  assert.equal((await expired.launch(game)).error,'auth');
+  assert.equal(expired.enabled(),true);
+  assert.equal(starts.length,1);
+  fs.writeFileSync(file,'broken');
+  const broken=create(opts);
+  assert.equal(broken.enabled(),true);
+  assert.equal((await broken.launch(game)).error,'auth');
+  assert.equal((await broken.manage('unlink')).enabled,false);
+});

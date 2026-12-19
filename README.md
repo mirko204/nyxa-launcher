@@ -1,4 +1,10 @@
-# Myrix 0.9.1
+# Myrix 0.9.2
+
+## Utiliser un autre compte Epic pour Rocket League
+
+Garde ton compte Fortnite connecté au lanceur Epic Games. Dans **Bibliothèque → Comptes Epic**, choisis **Connecter un autre compte**. Connecte ton propre compte Rocket League dans le navigateur sur epicgames.com. Saisis le code temporaire uniquement dans ta copie de Myrix. Ne le partage jamais. Vérifie le pseudo avant de confirmer.
+
+Lance ensuite Rocket League depuis Myrix. Cette intégration non officielle via Legendary utilise le lanceur signé du jeu et conserve la session dédiée chiffrée sur ce PC. Si la session expire, reconnecte le compte. Pour effacer la session locale, sélectionne **Revenir au compte du lanceur Epic**. Les mises à jour du jeu restent gérées par Epic Games.
 
 Lis [le guide de cette édition](GUIDE-MYRIX.md) avant de démarrer. Les sections historiques ci-dessous décrivent le projet antérieur.
 

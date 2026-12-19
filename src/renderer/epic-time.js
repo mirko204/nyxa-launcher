@@ -65,3 +65,70 @@ async function epicDialog() {
   button.onclick = () => perform(action);
   await perform('info');
 }
+async function rocketDialog() {
+  showLayer(`<div class="overlay" data-close><div class="pop dialog" id="rocket-profile">
+    <h3>Comptes Epic</h3><div class="rl-version">Myrix 0.9.2 · Connexion facultative</div>
+    <p><b>Fortnite</b> · Compte du lanceur Epic Games</p>
+    <p>Garde ton compte Fortnite connecté dans Epic Games.</p>
+    <hr><p><b>Rocket League</b></p>
+    <div id="rl-status" aria-live="polite">Chargement…</div>
+    <div class="actions"><button class="btn btn-glass btn-sm" data-close>Fermer</button>
+    <button class="btn btn-primary btn-sm" id="rl-connect" disabled>Connecter</button></div>
+    <button class="link-btn" id="rl-time">Synchroniser les heures Epic</button>
+  </div></div>`);
+  const root = $('#rocket-profile'), body = $('#rl-status'), button = $('#rl-connect');
+  $('#rl-time').onclick = () => epicDialog();
+  const errors = {
+    auth:'Code ou session expiré. Reconnecte ton compte.',
+    offline:'Epic indisponible. Réessaie dans un instant.',
+    storage:'Chiffrement Windows indisponible.',
+    busy:'Opération en cours. Réessaie dans un instant.',
+    install:'Vérifie les fichiers dans Epic puis relance la détection.',
+    running:'Ferme Rocket League avant de le relancer.'
+  };
+  async function perform(task, selection) {
+    button.disabled = true;
+    const value = selection ?? body.querySelector('input')?.value;
+    body.textContent = 'Chargement…';
+    const state = await api['epic:rocket'](task, value).catch(() => ({error:'offline'}));
+    if (!root.isConnected) return;
+    button.disabled = false;
+    if (state.pending) {
+      body.textContent = 'Compte trouvé · ' + state.pending;
+      const note = document.createElement('p');
+      note.textContent = errors[state.error] || 'C’est bien ton ancien pseudo Rocket League ? Si tu vois ton pseudo Fortnite, annule et change de compte sur le site Epic dans ton navigateur.';
+      const cancel = document.createElement('button');
+      cancel.className = 'link-btn';
+      cancel.textContent = 'Annuler';
+      cancel.onclick = () => perform('cancel');
+      body.append(note, cancel);
+      button.textContent = 'Utiliser pour Rocket League';
+      button.onclick = () => perform('confirm', state.pending);
+      return;
+    }
+    if (task === 'login' && !state.error) {
+      body.innerHTML = `<p>Sur epicgames.com, connecte ton ancien compte Rocket League. Colle uniquement la valeur de <b>authorizationCode</b> ici. Ne la partage jamais.</p>
+        <input class="text-input" type="password" maxlength="512" placeholder="Code temporaire Epic" aria-label="Code temporaire Epic" autocomplete="off">`;
+      const field = body.querySelector('input');
+      field.focus();
+      field.onkeydown = e => { if(e.key === 'Enter') {e.preventDefault();button.click();} };
+      button.textContent = 'Vérifier le pseudo';
+      button.onclick = () => perform('code');
+      return;
+    }
+    body.textContent = state.enabled ? 'Compte dédié · ' + (state.name || 'À reconnecter') : 'Compte du lanceur Epic Games';
+    const note = document.createElement('p');
+    note.textContent = errors[state.error] || (state.enabled ? 'Lance Rocket League depuis Myrix pour utiliser ce compte. Fortnite reste sur le compte du lanceur Epic.' : 'Connecte ton ancien compte ici pour le réserver à Rocket League dans Myrix.');
+    body.append(note);
+    if (state.enabled) {
+      const forget = document.createElement('button');
+      forget.className = 'link-btn';
+      forget.textContent = 'Revenir au compte du lanceur Epic';
+      forget.onclick = () => perform('unlink');
+      body.append(forget);
+    }
+    button.textContent = state.enabled ? 'Changer de compte' : 'Connecter un autre compte';
+    button.onclick = () => perform('login');
+  }
+  await perform('info');
+}

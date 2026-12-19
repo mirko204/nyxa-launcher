@@ -146,4 +146,4 @@ function create({
     return status();
   };
 }
-module.exports = { create, syncTotals };
+module.exports = { create, syncTotals, invoke };

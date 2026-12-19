@@ -8,6 +8,7 @@ detectAll().then((games) => {
 
 if (process.platform === 'win32') {
   const { execFileSync } = require('node:child_process');
+  execFileSync(process.execPath, ['--test', 'test/rocket.test.js'], { stdio: 'inherit' });
   const probe = require('node:path').resolve(__dirname, '../native/pad-check.exe');
   execFileSync(probe, ['--direct'], { timeout: 10000 });
   const visible = execFileSync(probe, ['--visible'], { timeout: 10000, encoding: 'utf8' }).trim();
